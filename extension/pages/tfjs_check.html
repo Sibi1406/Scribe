@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scribe TF.js check</title>
+<style>body{font:14px system-ui,sans-serif;margin:16px}#out{font-family:monospace;white-space:pre;background:#f4f4f4;padding:8px}</style>
+</head><body>
+ <h2>Scribe TF.js model check</h2>
+ <p>Loads <code>model/model.json</code> (the hybrid 1D-CNN + Transformer converted from Keras), runs the same
+ test input as Python, and compares the answers. It also times one prediction.</p>
+ <button id="run">Run check</button>
+ <div id="out"></div>
+ <!-- ES2017 build: the default tf.min.js uses eval, which Chrome extensions block -->
+ <script src="../lib/tfjs/tf.es2017.min.js"></script>
+ <script src="../lib/tfjs/tf-backend-wasm.es2017.min.js"></script>
+ <script src="tfjs_check.js"></script>
+</body></html>

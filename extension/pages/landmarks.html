@@ -1,0 +1,26 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scribe landmark check</title>
+<style>
+ body{font:14px system-ui,sans-serif;margin:16px;max-width:1000px}
+ #wrap{position:relative;display:inline-block}
+ canvas{background:#111;max-width:100%}
+ button,select{padding:6px 10px;margin:4px 4px 4px 0}
+ #stats{font-family:monospace;white-space:pre;background:#f4f4f4;padding:8px;margin-top:8px}
+ .big{font-size:28px;font-weight:bold}
+</style></head>
+<body>
+ <h2>Scribe landmark check</h2>
+ <p>Shows what MediaPipe sees in this browser and records clips in the same format as the Kaggle dataset.
+ Clips are saved to your Downloads folder only; nothing is uploaded.</p>
+ <div>
+  <button id="start">Start camera</button>
+  Sign: <input id="sign" value="hello" size="12">
+  Seconds: <select id="secs"><option>2</option><option selected>3</option><option>4</option></select>
+  <button id="rec" disabled>Record a clip</button>
+  <button id="save" disabled>Download all clips (0)</button>
+ </div>
+ <div id="wrap"><canvas id="view" width="640" height="480"></canvas></div>
+ <div id="countdown" class="big"></div>
+ <div id="stats">Press "Start camera".</div>
+ <script type="module" src="landmarks.js"></script>
+</body></html>

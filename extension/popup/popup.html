@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scribe spike</title>
+<style>
+ body{font:14px system-ui,sans-serif;width:260px;margin:12px}
+ h1{font-size:16px;margin:0 0 10px}
+ label{display:flex;gap:8px;align-items:center;margin:8px 0}
+ input[type=text]{width:100%;padding:4px;box-sizing:border-box}
+ button{width:100%;margin-top:8px;padding:6px}
+ .note{color:#555;font-size:12px}
+</style></head>
+<body>
+ <h1>Scribe spike (week 1)</h1>
+ <label><input type="checkbox" id="burnOn"> Burn caption into my Meet video</label>
+ <input type="text" id="caption" maxlength="40" placeholder="Caption text">
+ <p class="note">Switch this on <b>before</b> joining, or turn your Meet camera off and on again after changing it.</p>
+ <button id="landmarks">Open landmark check</button>
+ <button id="tfjs">Open TF.js model check</button>
+ <script src="popup.js"></script>
+</body></html>

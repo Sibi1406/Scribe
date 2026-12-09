@@ -1,0 +1,49 @@
+# Scribe
+
+**Sign Captioning and Recognition In Browser-based Environments.** Scribe recognises American Sign Language (ASL) signs from a webcam in real time and writes them as captions onto the signer's Google Meet video, so everyone in the call can read them. It runs as a Chrome extension.
+
+Final-year B.Tech IT project by Sibiah R. Guide: Mrs. Ramya.
+
+## How it works
+
+Camera → MediaPipe finds the hand, lip and body points → preprocessing → sign model (TensorFlow.js) → caption drawn onto the outgoing Meet video.
+
+- **Data:** Google ASL Signs (Kaggle "Isolated Sign Language Recognition"): 94,477 clips, 250 signs, 21 signers.
+- **Models:** proposed hybrid 1D-CNN + Transformer, compared with LSTM, 1D-CNN and Transformer baselines on the same signer-wise split.
+- **Training:** Kaggle Notebooks. **Browser:** Chrome extension (Manifest V3).
+
+## Folders
+
+| Folder | What's inside |
+| --- | --- |
+| `notebooks/` | Kaggle notebooks, one per step (import them into Kaggle) |
+| `src/` | Shared Python code: `scribe_prep.py` (preprocessing), `scribe_models.py` (models), `convert_to_tfjs.py` |
+| `extension/` | Chrome extension. Load it at `chrome://extensions` → Developer mode → Load unpacked |
+| `docs/` | Step-by-step guides for each week |
+
+`src/scribe_prep.py` and `extension/common/preprocess.js` must always do exactly the same thing. If you change one, change the other.
+
+## Progress
+
+| Week | Work | Status |
+| --- | --- | --- |
+| 1 | Data exploration and preprocessing; checks for burn-in captions, browser landmarks and TF.js | Done (7 Dec 2026) |
+| 2 | LSTM and 1D-CNN baselines | Notebook ready |
+| 3 | Transformer and the hybrid model | |
+| 4 | 3 seeds for all models, results table, export to TF.js | |
+| 5 | Extension: camera, MediaPipe and the model in the browser | |
+| 6 | Burn-in captions for all participants, no-sign handling, latency | |
+| 7 | Own-webcam test, live Meet test | |
+| 8 | Report, slides, demo video | |
+
+## Week 1 results
+
+- Signer-wise split: train 63,358 clips (14 people), validation 13,468 (3 people), test 17,651 (4 people).
+- 84% of clips have 64 frames or fewer, so the model reads 64 frames.
+- Browser landmarks match the Kaggle data after normalisation. Python and JavaScript preprocessing agree to 0.00003.
+- The hybrid model converts to TensorFlow.js: 26.6 ms per prediction on the WASM backend.
+- Risk: MediaPipe runs at about 9 fps on the development laptop. Training includes slowed clips to match.
+
+## Third-party code in `extension/lib`
+
+MediaPipe Tasks Vision 1.3.0 and TensorFlow.js 4.22.0, both Apache-2.0.

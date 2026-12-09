@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Scribe spike (week 1)",
+  "version": "0.1.0",
+  "description": "Week-1 risk checks for Scribe: burn a caption into the Meet camera video, compare browser landmarks with the Kaggle data, and test a TF.js model.",
+  "action": { "default_popup": "popup/popup.html", "default_title": "Scribe spike" },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["burnin/page_hook.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["burnin/bridge.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
