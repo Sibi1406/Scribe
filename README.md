@@ -19,7 +19,6 @@ Camera → MediaPipe finds the hand, lip and body points → preprocessing → s
 | `notebooks/` | Kaggle notebooks, one per step (import them into Kaggle) |
 | `src/` | Shared Python code: `scribe_prep.py` (preprocessing), `scribe_models.py` (models), `convert_to_tfjs.py` |
 | `extension/` | Chrome extension. Load it at `chrome://extensions` → Developer mode → Load unpacked |
-| `docs/` | Step-by-step guides for each week |
 
 `src/scribe_prep.py` and `extension/common/preprocess.js` must always do exactly the same thing. If you change one, change the other.
 
