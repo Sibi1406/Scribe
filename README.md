@@ -27,8 +27,8 @@ Camera → MediaPipe finds the hand, lip and body points → preprocessing → s
 | Week | Work | Status |
 | --- | --- | --- |
 | 1 | Data exploration and preprocessing; checks for burn-in captions, browser landmarks and TF.js | Done (7 Dec 2026) |
-| 2 | LSTM and 1D-CNN baselines | Notebook ready |
-| 3 | Transformer and the hybrid model | |
+| 2 | LSTM and 1D-CNN baselines | Done: 1D-CNN 67.68%, LSTM 61.33% test accuracy |
+| 3 | Transformer and the hybrid model | Notebook ready |
 | 4 | 3 seeds for all models, results table, export to TF.js | |
 | 5 | Extension: camera, MediaPipe and the model in the browser | |
 | 6 | Burn-in captions for all participants, no-sign handling, latency | |

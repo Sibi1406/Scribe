@@ -4,6 +4,27 @@ import keras
 from keras import layers, ops
 
 
+@keras.saving.register_keras_serializable(package="scribe")
+class PositionEmbedding(layers.Layer):
+    """Adds a learned vector for each frame position (0..seq_len-1).
+
+    Attention by itself does not know which frame came first; this tells it.
+    """
+    def __init__(self, seq_len, dim, **kw):
+        super().__init__(**kw)
+        self.seq_len, self.dim = seq_len, dim
+
+    def build(self, input_shape):
+        self.pos = self.add_weight(name="pos", shape=(1, self.seq_len, self.dim),
+                                   initializer=keras.initializers.RandomNormal(stddev=0.02))
+
+    def call(self, x):
+        return x + self.pos
+
+    def get_config(self):
+        return {**super().get_config(), "seq_len": self.seq_len, "dim": self.dim}
+
+
 def frame_mask(inp):
     """1.0 for real frames, 0.0 for padding (padding frames are all zeros)."""
     return ops.cast(ops.sum(ops.abs(inp), axis=-1) > 0, "float32")
@@ -69,16 +90,42 @@ def build_cnn(seq_len, n_feat, n_classes, dim=192, n_blocks=6):
     return keras.Model(inp, head(masked_mean(x, ok), n_classes), name="cnn1d")
 
 
-# ---- Proposed: hybrid 1D-CNN + Transformer (trained in week 3) -----------------------------
-def build_hybrid(seq_len, n_feat, n_classes, dim=192, n_blocks=2):
+# ---- Baseline 3: Transformer --------------------------------------------------------------
+def build_transformer(seq_len, n_feat, n_classes, dim=192, n_blocks=4):
+    inp = keras.Input((seq_len, n_feat), name="landmarks")
+    ok = frame_mask(inp)
+    mask = ops.cast(ok[:, None, :] * ok[:, :, None], "bool")   # real frames only look at real frames
+    x = stem(inp, dim)
+    x = PositionEmbedding(seq_len, dim)(x)
+    for _ in range(n_blocks):
+        x = transformer_block(x, dim, mask=mask)
+    x = layers.LayerNormalization(epsilon=1e-6)(x)
+    return keras.Model(inp, head(masked_mean(x, ok), n_classes), name="transformer")
+
+
+# ---- Proposed: hybrid 1D-CNN + Transformer ------------------------------------------------
+# Each stage = two 1D-CNN blocks (short movements: a hand twist, a tap) followed by one
+# Transformer block (how those movements relate across the whole sign).
+def build_hybrid(seq_len, n_feat, n_classes, dim=192, n_blocks=2, kernel=17):
     inp = keras.Input((seq_len, n_feat), name="landmarks")
     ok = frame_mask(inp)
     mask = ops.cast(ok[:, None, :] * ok[:, :, None], "bool")
     x = stem(inp, dim)
     for _ in range(n_blocks):
-        x = conv_block(x, dim); x = conv_block(x, dim)
+        x = conv_block(x, dim, kernel); x = conv_block(x, dim, kernel)
         x = transformer_block(x, dim, mask=mask)
     return keras.Model(inp, head(masked_mean(x, ok), n_classes), name="hybrid")
 
 
-BUILDERS = {"lstm": build_lstm, "cnn": build_cnn, "hybrid": build_hybrid}
+def build_hybrid_deep(seq_len, n_feat, n_classes):
+    """Tuning variant: 3 stages instead of 2 (more layers)."""
+    return build_hybrid(seq_len, n_feat, n_classes, dim=192, n_blocks=3)
+
+
+def build_hybrid_wide(seq_len, n_feat, n_classes):
+    """Tuning variant: 256 numbers per frame inside the model instead of 192."""
+    return build_hybrid(seq_len, n_feat, n_classes, dim=256, n_blocks=2)
+
+
+BUILDERS = {"lstm": build_lstm, "cnn": build_cnn, "transformer": build_transformer,
+            "hybrid": build_hybrid, "hybrid_deep": build_hybrid_deep, "hybrid_wide": build_hybrid_wide}
