@@ -6,10 +6,11 @@ Final-year B.Tech IT project by Sibiah R. Guide: Mrs. Ramya.
 
 ## How it works
 
-Camera → MediaPipe finds the hand, lip and body points → preprocessing → sign model (TensorFlow.js) → caption drawn onto the outgoing Meet video.
+Camera → MediaPipe finds the hand, lip and body points → preprocessing → sign model (TensorFlow.js) recognises one sign at a time → a language model joins the signs into an English sentence (only words are sent, never video) → the caption is drawn onto the outgoing Meet video and can also be spoken aloud (on-device text-to-speech).
 
 - **Data:** Google ASL Signs (Kaggle "Isolated Sign Language Recognition"): 94,477 clips, 250 signs, 21 signers.
 - **Models:** proposed hybrid 1D-CNN + Transformer, compared with LSTM, 1D-CNN and Transformer baselines on the same signer-wise split.
+- **Base paper:** Maia, Lopes and David, Neurocomputing 642 (2025) 130421, doi 10.1016/j.neucom.2025.130421.
 - **Training:** Kaggle Notebooks. **Browser:** Chrome extension (Manifest V3).
 
 ## Folders
@@ -28,10 +29,10 @@ Camera → MediaPipe finds the hand, lip and body points → preprocessing → s
 | --- | --- | --- |
 | 1 | Data exploration and preprocessing; checks for burn-in captions, browser landmarks and TF.js | Done (7 Dec 2026) |
 | 2 | LSTM and 1D-CNN baselines | Done: 1D-CNN 67.68%, LSTM 61.33% test accuracy |
-| 3 | Transformer and the hybrid model | Notebook ready |
-| 4 | 3 seeds for all models, results table, export to TF.js | |
+| 3 | Transformer and the hybrid model | Done: best hybrid 69.38%, all hybrids beat all baselines (1 seed) |
+| 4 | 3 seeds for all models, results table, export to TF.js; text-to-speech spike | |
 | 5 | Extension: camera, MediaPipe and the model in the browser | |
-| 6 | Burn-in captions for all participants, no-sign handling, latency | |
+| 6 | Burn-in captions for all participants, no-sign handling, latency; sentence captions (LLM) and spoken captions | |
 | 7 | Own-webcam test, live Meet test | |
 | 8 | Report, slides, demo video | |
 
