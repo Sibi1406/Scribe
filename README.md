@@ -2,7 +2,7 @@
 
 **Sign Captioning and Recognition In Browser-based Environments.** Scribe recognises American Sign Language (ASL) signs from a webcam in real time and writes them as captions onto the signer's Google Meet video, so everyone in the call can read them. It runs as a Chrome extension.
 
-Final-year B.Tech IT project by Sibiah R. Guide: Mrs. Ramya.
+Final-year B.Tech IT project by Sibiah R. Guide: Mrs. Ramya (HOD).
 
 ## How it works
 
@@ -30,7 +30,7 @@ Camera → MediaPipe finds the hand, lip and body points → preprocessing → s
 | 1 | Data exploration and preprocessing; checks for burn-in captions, browser landmarks and TF.js | Done (7 Dec 2026) |
 | 2 | LSTM and 1D-CNN baselines | Done: 1D-CNN 67.68%, LSTM 61.33% test accuracy |
 | 3 | Transformer and the hybrid model | Done: best hybrid 69.38%, all hybrids beat all baselines (1 seed) |
-| 4 | 3 seeds for all models, results table, export to TF.js; text-to-speech spike | |
+| 4 | 3 seeds for all models, results table, export to TF.js; text-to-speech spike | Built: notebook ready (2 Kaggle runs); voice check page + mic mixing in the extension |
 | 5 | Extension: camera, MediaPipe and the model in the browser | |
 | 6 | Burn-in captions for all participants, no-sign handling, latency; sentence captions (LLM) and spoken captions | |
 | 7 | Own-webcam test, live Meet test | |

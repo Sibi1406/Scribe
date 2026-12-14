@@ -1,11 +1,15 @@
 // Runs INSIDE the Meet page (world: MAIN), before Meet's own code.
-// It wraps navigator.mediaDevices.getUserMedia: when burn-in is on, Meet receives a copy of
-// the camera video with the caption drawn on it, so everyone in the call sees the caption.
+// It wraps navigator.mediaDevices.getUserMedia:
+//  - burn-in on: Meet receives a copy of the camera video with the caption drawn on it,
+//    so everyone in the call sees the caption.
+//  - voice on (week 4): Meet receives a copy of the microphone with Scribe's spoken words mixed in,
+//    so everyone in the call hears them. Mode "mix" = your mic + voice, "only" = voice only.
 (() => {
   if (window.__scribeHooked) return;
   window.__scribeHooked = true;
 
-  const state = { burnOn: false, caption: "HELLO", ready: false };
+  const state = { burnOn: false, caption: "HELLO", voiceOn: false, voiceMode: "mix", ready: false };
+  const voice = { ctx: null, dest: null, micGain: null }; // filled in when Meet opens the mic
   const log = (...a) => console.log("[Scribe]", ...a);
 
   window.addEventListener("message", (e) => {
@@ -13,7 +17,9 @@
     if (e.data.type === "settings") {
       Object.assign(state, e.data.settings, { ready: true });
       log("settings", JSON.stringify(e.data.settings));
+      if (voice.micGain) voice.micGain.gain.value = state.voiceMode === "only" ? 0 : 1;
     }
+    if (e.data.type === "speak") speak(e.data.samples, e.data.rate, e.data.label, e.data.sentAt);
     if (e.data.type === "caption") state.caption = String(e.data.text ?? ""); // used by later weeks
   });
   window.postMessage({ source: "scribe-page", type: "hello" }, "*");
@@ -98,6 +104,50 @@
     return out;
   }
 
+  // ---- voice ---------------------------------------------------------------
+  // mic -> micGain --\
+  //                    +--> MediaStreamAudioDestination --> the audio track Meet sends
+  // spoken clip -----/
+  function wrapAudioTrack(original) {
+    const ctx = new AudioContext({ latencyHint: "interactive" });
+    const dest = ctx.createMediaStreamDestination();
+    const micGain = ctx.createGain();
+    micGain.gain.value = state.voiceMode === "only" ? 0 : 1;
+    ctx.createMediaStreamSource(new MediaStream([original])).connect(micGain).connect(dest);
+    Object.assign(voice, { ctx, dest, micGain });
+    const out = dest.stream.getAudioTracks()[0];
+    const stop = out.stop.bind(out);
+    out.stop = () => { original.stop(); stop(); ctx.close(); };
+    original.addEventListener("ended", () => stop());
+    out.getSettings = () => original.getSettings();
+    out.getCapabilities = () => (original.getCapabilities ? original.getCapabilities() : {});
+    out.getConstraints = () => original.getConstraints();
+    out.applyConstraints = (c) => original.applyConstraints(c);
+    Object.defineProperty(out, "label", { get: () => original.label });
+    // Meet mutes by setting enabled=false on the track it holds; pass that to the real mic too.
+    Object.defineProperty(out, "enabled", {
+      get: () => original.enabled,
+      set: (v) => { original.enabled = v; micGain.gain.value = v && state.voiceMode !== "only" ? 1 : 0; },
+    });
+    log("voice mixing active, mode", state.voiceMode, "sample rate", ctx.sampleRate);
+    return out;
+  }
+
+  async function speak(samples, rate, label, sentAt) {
+    if (!voice.ctx) return log("voice: Meet has not opened the mic through Scribe yet (switch voice on, then rejoin or toggle the mic)");
+    if (voice.ctx.state !== "running") await voice.ctx.resume().catch(() => {});
+    const buf = voice.ctx.createBuffer(1, samples.length, rate); // Web Audio resamples 24 kHz to the call rate
+    buf.copyToChannel(samples, 0);
+    const src = voice.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(voice.dest);
+    src.start();
+    const delay = sentAt ? Date.now() - sentAt : NaN;
+    log(`voice: playing "${label}" into the call (${(samples.length / rate).toFixed(2)} s, ` +
+        `handover ${delay} ms, audio state ${voice.ctx.state})`);
+    window.__scribeLastSpeak = { label, at: performance.now(), handoverMs: delay, ctxState: voice.ctx.state };
+  }
+
   const md = navigator.mediaDevices;
   if (!md || !md.getUserMedia) return log("no mediaDevices; hook not installed");
   const realGUM = md.getUserMedia.bind(md);
@@ -109,8 +159,11 @@
   md.getUserMedia = async function (constraints) {
     const stream = await realGUM(constraints);
     await waitForSettings();
-    if (!constraints?.video || !state.burnOn) return stream; // switched off: leave the camera alone
-    const tracks = stream.getTracks().map((t) => (t.kind === "video" ? wrapTrack(t) : t));
+    const burn = !!constraints?.video && state.burnOn;
+    const talk = !!constraints?.audio && state.voiceOn;
+    if (!burn && !talk) return stream; // both switched off: leave the camera and mic alone
+    const tracks = stream.getTracks().map((t) =>
+      t.kind === "video" && burn ? wrapTrack(t) : t.kind === "audio" && talk ? wrapAudioTrack(t) : t);
     return new MediaStream(tracks);
   };
   log("getUserMedia hook installed");

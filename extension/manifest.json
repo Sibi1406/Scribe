@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Scribe spike (week 1)",
-  "version": "0.1.0",
-  "description": "Week-1 risk checks for Scribe: burn a caption into the Meet camera video, compare browser landmarks with the Kaggle data, and test a TF.js model.",
+  "name": "Scribe spike (week 4)",
+  "version": "0.4.0",
+  "description": "Scribe risk checks: burn a caption into the Meet camera video, mix a spoken word into the Meet mic, compare browser landmarks with the Kaggle data, and test a TF.js model.",
   "action": { "default_popup": "popup/popup.html", "default_title": "Scribe spike" },
   "permissions": ["storage"],
   "content_scripts": [

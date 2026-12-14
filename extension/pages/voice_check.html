@@ -1,0 +1,39 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scribe voice check</title>
+<style>
+ body{font:14px system-ui,sans-serif;margin:16px;max-width:760px}
+ input[type=text]{width:100%;padding:4px;box-sizing:border-box}
+ button{padding:6px 10px;margin:4px 4px 4px 0}
+ #out{font-family:monospace;white-space:pre-wrap;background:#f4f4f4;padding:8px;min-height:3em}
+ .step{border-left:3px solid #2b6cb0;padding-left:10px;margin:14px 0}
+ .note{color:#555;font-size:12px}
+</style></head>
+<body>
+ <h2>Scribe voice check (week 4)</h2>
+ <p>Makes a spoken word <b>on this laptop</b> (MediaPipe Text-to-Speech, CPU), plays it here, and saves it so the
+ extension can mix it into your Meet microphone.</p>
+
+ <div class="step">
+  <b>Step 1. Load the voice model</b> (first time only: downloads about 87 MB, then it is kept in the browser cache)<br>
+  <input type="text" id="url">
+  <p class="note">Default: Phonon 31M English (CPU, Apache-2.0). Backup: Kokoro-82M
+  <code>https://huggingface.co/litert-community/Kokoro-82M/resolve/main/kokoro_int8_gpu_fp16.litertlm</code> (~295 MB).</p>
+  <button id="load">Load voice model</button>
+ </div>
+
+ <div class="step">
+  <b>Step 2. Make the word and listen</b><br>
+  <input type="text" id="text" value="Hello">
+  <button id="say">Say it here</button>
+ </div>
+
+ <div class="step">
+  <b>Step 3. Save it for Meet</b><br>
+  <button id="save">Save this word for Meet</button>
+  <button id="beep">Save a test beep instead (no model needed)</button>
+  <p class="note">Then open the Scribe popup on the Meet tab and press "Say it in Meet now".</p>
+ </div>
+
+ <div id="out"></div>
+ <script type="module" src="voice_check.js"></script>
+</body></html>

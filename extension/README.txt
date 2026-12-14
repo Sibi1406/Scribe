@@ -1,6 +1,7 @@
-Scribe spike extension (week 1). Load this folder in chrome://extensions with "Load unpacked".
-- burnin/      : writes the caption onto the camera video that Meet sends (page_hook.js) + settings bridge
-- pages/       : landmark check (MediaPipe) and TF.js model check
+Scribe spike extension (week 4). Load this folder in chrome://extensions with "Load unpacked".
+- burnin/      : writes the caption onto the camera video that Meet sends, and mixes Scribe's voice into the mic Meet sends (page_hook.js) + settings bridge
+- pages/       : landmark check (MediaPipe), TF.js model check, voice check (MediaPipe Text-to-Speech)
 - common/      : preprocess.js, the browser copy of scribe_prep.py (keep them identical)
 - model/       : the converted test model (untrained) + check.json with Python's answers
 - lib/         : MediaPipe tasks-vision 1.3.0 + holistic_landmarker.task, TensorFlow.js 4.22.0 + WASM backend (Apache-2.0)
+- lib/mediapipe-audio/ : MediaPipe tasks-audio 1.4.0 (Apache-2.0). The voice model (~87 MB) is NOT in the repo: the voice check page downloads it once and caches it.
