@@ -1,0 +1,6 @@
+{
+ "model": "hybrid",
+ "seed": 43,
+ "test_acc": 68.23,
+ "best_val_acc": 63.94
+}

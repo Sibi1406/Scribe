@@ -45,7 +45,9 @@ document.getElementById("run").onclick = async () => {
     }
     log(results.some(Boolean) ? "\nRESULT: PASS - the hybrid model runs in TF.js and matches Python."
                               : "\nRESULT: FAIL - see messages above.");
-    log("Note: this test model is untrained, so all 250 answers are almost equal (about 0.004 each).\n" +
-        "Tiny rounding differences can then change the top class; a trained model is much less sensitive.");
+    try {
+      const info = await (await fetch("../model/model_info.json")).json();
+      log(`Model: ${info.model}, seed ${info.seed}, test accuracy ${info.test_acc}% (trained, week 4 winner).`);
+    } catch { log("Note: no model_info.json, so this is the untrained test model."); }
   } catch (e) { log("Error: " + e.message); console.error(e); }
 };
