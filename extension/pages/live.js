@@ -67,7 +67,7 @@ function loop() {
     dots(res.leftHandLandmarks?.[0], "#00e0ff", 3);
     dots(res.rightHandLandmarks?.[0], "#ff3df0", 3);
 
-    const hand = !!(res.leftHandLandmarks?.[0] || res.rightHandLandmarks?.[0]);
+    const hand = handRaised(res);
     const done = seg.push(resultToFrame(res), hand, now);
     setState(seg.signing ? "signing" : "waiting");
     if (done) classify(done, false);
@@ -76,6 +76,23 @@ function loop() {
   }
   if ("requestVideoFrameCallback" in video) video.requestVideoFrameCallback(loop);
   else requestAnimationFrame(loop);
+}
+
+// A hand only counts as "signing" when its wrist is above the signing line
+// (shoulder height + LINE x shoulder width). Hands resting on the desk or lap are ignored,
+// so a sign ends when the hands go down, even if they are still in view.
+function handRaised(res) {
+  const hands = [res.leftHandLandmarks?.[0], res.rightHandLandmarks?.[0]].filter(Boolean);
+  if (!hands.length) return false;
+  const pose = res.poseLandmarks?.[0];
+  const ls = pose?.[11], rs = pose?.[12];
+  if (!ls || !rs) return true; // no shoulders seen: fall back to "any hand"
+  const midY = (ls.y + rs.y) / 2, sw = Math.abs(ls.x - rs.x);
+  const lineY = midY + Number($("line").value) * sw;
+  ctx.strokeStyle = "rgba(0,255,120,0.8)"; ctx.setLineDash([8, 6]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, lineY * view.height); ctx.lineTo(view.width, lineY * view.height); ctx.stroke();
+  ctx.setLineDash([]);
+  return hands.some((h) => h[0].y < lineY);
 }
 
 // ---------------------------------------------------------------- model

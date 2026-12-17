@@ -43,6 +43,7 @@
    <button id="clear">Clear words</button>
    <fieldset><legend>Settings</legend>
     <label>Show a word only if the model is at least <input id="thr" type="number" min="5" max="95" step="5" value="30" style="width:50px">% sure</label>
+    <label>Signing line (green dashes): <input id="line" type="number" min="0.3" max="2.5" step="0.1" value="0.9" style="width:50px"> shoulder widths below the shoulders. Hands below it count as "resting".</label>
     <label>Sign ends after <input id="gap" type="number" min="200" max="1500" step="100" value="500" style="width:60px"> ms without hands</label>
     <label><input type="checkbox" id="toMeet"> Send words to my Meet caption (burn-in)</label>
     <label><input type="checkbox" id="speak"> Speak words in Meet (needs the voice model from the voice check page)</label>
@@ -55,7 +56,7 @@
    </fieldset>
   </div>
  </div>
- <div id="stats">Press "Start camera". Sign with your hands in view, then lower your hands (or pause) after each sign.</div>
+ <div id="stats">Press "Start camera". Raise your hands above the green dashed line to sign, then drop them below it after each sign.</div>
  <script src="../lib/tfjs/tf.es2017.min.js"></script>
  <script src="../lib/tfjs/tf-backend-wasm.es2017.min.js"></script>
  <script type="module" src="live.js"></script>
