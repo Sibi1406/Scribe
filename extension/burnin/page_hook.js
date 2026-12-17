@@ -9,7 +9,7 @@
   window.__scribeHooked = true;
 
   const state = { burnOn: false, caption: "HELLO", voiceOn: false, voiceMode: "mix", ready: false };
-  const voice = { ctx: null, dest: null, micGain: null }; // filled in when Meet opens the mic
+  const mixes = new Set(); // one entry per microphone track Meet opened through Scribe
   const log = (...a) => console.log("[Scribe]", ...a);
 
   window.addEventListener("message", (e) => {
@@ -17,7 +17,7 @@
     if (e.data.type === "settings") {
       Object.assign(state, e.data.settings, { ready: true });
       log("settings", JSON.stringify(e.data.settings));
-      if (voice.micGain) voice.micGain.gain.value = state.voiceMode === "only" ? 0 : 1;
+      for (const m of mixes) m.micGain.gain.value = state.voiceMode === "only" || !m.original.enabled ? 0 : 1;
     }
     if (e.data.type === "speak") speak(e.data.samples, e.data.rate, e.data.label, e.data.sentAt);
     if (e.data.type === "caption") state.caption = String(e.data.text ?? ""); // used by later weeks
@@ -114,11 +114,13 @@
     const micGain = ctx.createGain();
     micGain.gain.value = state.voiceMode === "only" ? 0 : 1;
     ctx.createMediaStreamSource(new MediaStream([original])).connect(micGain).connect(dest);
-    Object.assign(voice, { ctx, dest, micGain });
+    const mix = { ctx, dest, micGain, original };
+    mixes.add(mix);
     const out = dest.stream.getAudioTracks()[0];
     const stop = out.stop.bind(out);
-    out.stop = () => { original.stop(); stop(); ctx.close(); };
-    original.addEventListener("ended", () => stop());
+    const end = () => { mixes.delete(mix); stop(); ctx.close().catch(() => {}); };
+    out.stop = () => { original.stop(); end(); };
+    original.addEventListener("ended", end);
     out.getSettings = () => original.getSettings();
     out.getCapabilities = () => (original.getCapabilities ? original.getCapabilities() : {});
     out.getConstraints = () => original.getConstraints();
@@ -134,18 +136,22 @@
   }
 
   async function speak(samples, rate, label, sentAt) {
-    if (!voice.ctx) return log("voice: Meet has not opened the mic through Scribe yet (switch voice on, then rejoin or toggle the mic)");
-    if (voice.ctx.state !== "running") await voice.ctx.resume().catch(() => {});
-    const buf = voice.ctx.createBuffer(1, samples.length, rate); // Web Audio resamples 24 kHz to the call rate
-    buf.copyToChannel(samples, 0);
-    const src = voice.ctx.createBufferSource();
-    src.buffer = buf;
-    src.connect(voice.dest);
-    src.start();
+    const live = [...mixes].filter((m) => m.original.readyState === "live");
+    if (!live.length) return log("voice: NOT mixed - Meet opened the mic before voice was switched on. Tick the voice switch, then reload this Meet tab.");
+    for (const m of live) {
+      if (m.ctx.state !== "running") await m.ctx.resume().catch(() => {});
+      const buf = m.ctx.createBuffer(1, samples.length, rate); // Web Audio resamples 24 kHz to the call rate
+      buf.copyToChannel(samples, 0);
+      const src = m.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(m.dest);
+      src.start();
+    }
     const delay = sentAt ? Date.now() - sentAt : NaN;
+    const st = live.map((m) => m.ctx.state).join(",");
     log(`voice: playing "${label}" into the call (${(samples.length / rate).toFixed(2)} s, ` +
-        `handover ${delay} ms, audio state ${voice.ctx.state})`);
-    window.__scribeLastSpeak = { label, at: performance.now(), handoverMs: delay, ctxState: voice.ctx.state };
+        `handover ${delay} ms, mic tracks ${live.length}, audio state ${st}, Meet mic ${live.some((m) => m.original.enabled) ? "ON" : "MUTED"})`);
+    window.__scribeLastSpeak = { label, at: performance.now(), handoverMs: delay, tracks: live.length };
   }
 
   const md = navigator.mediaDevices;
