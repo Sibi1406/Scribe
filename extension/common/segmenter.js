@@ -1,0 +1,76 @@
+// Cuts the live camera stream into single signs ("segments"), so each one can go to the model.
+//
+// Rule (simple and explainable):
+//  - A sign STARTS when a hand is seen in START_FRAMES frames in a row.
+//  - It ENDS when no hand has been seen for GAP_MS (the hands went down or out of view),
+//    or when it has lasted MAX_MS (so a person who never lowers the hands still gets captions).
+//  - A segment with fewer than MIN_HAND_FRAMES hand frames is ignored (a hand passing by).
+// The Kaggle clips also have frames with no hand, so short drop-outs inside a sign are kept.
+
+export const SEG_DEFAULTS = {
+  START_FRAMES: 2,     // hand frames in a row needed to start
+  GAP_MS: 500,         // this long without hands = sign finished
+  MAX_MS: 3000,        // longest single sign
+  MIN_HAND_FRAMES: 3,  // shorter = ignored
+  PRE_ROLL: 2,         // frames kept from just before the start
+};
+
+export class Segmenter {
+  constructor(opts = {}) {
+    this.o = { ...SEG_DEFAULTS, ...opts };
+    this.reset();
+  }
+
+  reset() {
+    this.state = "idle";
+    this.pre = [];          // recent frames while idle
+    this.frames = [];       // frames of the current sign
+    this.handRun = 0;       // hand frames in a row (while idle)
+    this.handFrames = 0;    // hand frames inside the current sign
+    this.startT = 0;
+    this.lastHandT = 0;
+    this.lastHandIdx = -1;  // index in this.frames of the last frame with a hand
+  }
+
+  get signing() { return this.state === "signing"; }
+
+  /** Add one frame. frame = any object (kept as is); hand = true if a hand is seen; t = time in ms.
+   *  Returns a finished segment {frames, startT, endT, handFrames, reason} or null. */
+  push(frame, hand, t) {
+    const o = this.o;
+    if (this.state === "idle") {
+      this.pre.push(frame);
+      if (this.pre.length > o.PRE_ROLL + o.START_FRAMES) this.pre.shift();
+      this.handRun = hand ? this.handRun + 1 : 0;
+      if (this.handRun >= o.START_FRAMES) {
+        this.state = "signing";
+        this.frames = this.pre.slice();
+        this.pre = [];
+        this.handFrames = this.handRun;
+        this.startT = t;
+        this.lastHandT = t;
+        this.lastHandIdx = this.frames.length - 1;
+      }
+      return null;
+    }
+    // signing
+    this.frames.push(frame);
+    if (hand) { this.handFrames++; this.lastHandT = t; this.lastHandIdx = this.frames.length - 1; }
+    if (t - this.lastHandT >= o.GAP_MS) return this._finish(t, "hands down");
+    if (t - this.startT >= o.MAX_MS) return this._finish(t, "max length");
+    return null;
+  }
+
+  /** The frames so far (for a live preview guess while signing). */
+  current() { return this.signing ? this.frames.slice(0, this.lastHandIdx + 2) : null; }
+
+  _finish(t, reason) {
+    const frames = this.frames.slice(0, this.lastHandIdx + 2); // drop the trailing no-hand frames, keep 1
+    const seg = { frames, startT: this.startT, endT: t, handFrames: this.handFrames, reason };
+    const tooShort = this.handFrames < this.o.MIN_HAND_FRAMES;
+    const stillSigning = reason === "max length";
+    this.reset();
+    if (stillSigning) { this.handRun = this.o.START_FRAMES - 1; } // hands are still up: restart quickly
+    return tooShort ? null : seg;
+  }
+}

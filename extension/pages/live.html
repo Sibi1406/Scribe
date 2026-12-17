@@ -1,0 +1,62 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scribe live</title>
+<style>
+ body{font:14px system-ui,sans-serif;margin:14px;color:#111}
+ h2{margin:0 0 8px}
+ #top{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+ #wrap{position:relative}
+ canvas{background:#111;width:640px;max-width:100%;border-radius:6px}
+ canvas.mirror{transform:scaleX(-1)}
+ #side{min-width:300px;max-width:420px}
+ #word{font-size:46px;font-weight:700;min-height:56px}
+ #conf{color:#555;min-height:18px}
+ #state{display:inline-block;padding:3px 8px;border-radius:10px;background:#eee;font-weight:600}
+ #state.signing{background:#ffe08a}
+ #preview{color:#777;min-height:18px;margin-top:4px}
+ #history{font-size:20px;margin:8px 0;min-height:28px}
+ #top3{font-family:monospace;white-space:pre;background:#f4f4f4;padding:6px;min-height:52px}
+ #stats{font-family:monospace;white-space:pre;background:#f4f4f4;padding:6px;margin-top:8px}
+ fieldset{border:1px solid #ddd;border-radius:6px;margin:8px 0;padding:6px 10px}
+ label{display:block;margin:4px 0}
+ button,select{padding:5px 9px;margin:3px 3px 3px 0}
+ .ok{color:#0a7a2f}.bad{color:#b00020}
+ .note{color:#555;font-size:12px}
+</style></head>
+<body>
+ <h2>Scribe live sign recognition (week 5)</h2>
+ <div>
+  <button id="start">Start camera</button>
+  Camera size: <select id="size"><option value="640x480" selected>640 x 480</option><option value="480x360">480 x 360</option><option value="320x240">320 x 240</option></select>
+  MediaPipe on: <select id="delegate"><option value="GPU" selected>GPU</option><option value="CPU">CPU</option></select>
+  <label style="display:inline"><input type="checkbox" id="mirror" checked> Mirror view</label>
+ </div>
+ <div id="top">
+  <div id="wrap"><canvas id="view" width="640" height="480" class="mirror"></canvas></div>
+  <div id="side">
+   <span id="state">not started</span>
+   <div id="word"></div>
+   <div id="conf"></div>
+   <div id="preview"></div>
+   <div id="top3"></div>
+   <div>Words so far:</div>
+   <div id="history"></div>
+   <button id="clear">Clear words</button>
+   <fieldset><legend>Settings</legend>
+    <label>Show a word only if the model is at least <input id="thr" type="number" min="5" max="95" step="5" value="30" style="width:50px">% sure</label>
+    <label>Sign ends after <input id="gap" type="number" min="200" max="1500" step="100" value="500" style="width:60px"> ms without hands</label>
+    <label><input type="checkbox" id="toMeet"> Send words to my Meet caption (burn-in)</label>
+    <label><input type="checkbox" id="speak"> Speak words in Meet (needs the voice model from the voice check page)</label>
+   </fieldset>
+   <fieldset><legend>Test mode (for your report)</legend>
+    <label>The sign I am about to do: <input id="expect" size="12" placeholder="e.g. hello"></label>
+    <div id="score"></div>
+    <button id="save">Download test log</button>
+    <p class="note">Leave it empty for normal use. When filled, each result is marked right or wrong.</p>
+   </fieldset>
+  </div>
+ </div>
+ <div id="stats">Press "Start camera". Sign with your hands in view, then lower your hands (or pause) after each sign.</div>
+ <script src="../lib/tfjs/tf.es2017.min.js"></script>
+ <script src="../lib/tfjs/tf-backend-wasm.es2017.min.js"></script>
+ <script type="module" src="live.js"></script>
+</body></html>
