@@ -44,11 +44,16 @@ h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 800; }
 .btn-small { height: 2.5rem; padding: 0 1.1rem; font-size: .95rem; background: var(--orange); color: var(--ink); }
 .btn-small:hover { transform: rotate(-3deg) scale(1.04); }
 
+/* ---------- cursive wordmark: orange with a loose dark outline, like the icon ---------- */
+.wordmark { position: relative; display: inline-block; font: 400 1.6rem/1 "Pacifico", cursive; color: var(--orange); letter-spacing: .01em; padding: 0 .15em .15em 0; }
+.wordmark::after { content: attr(data-text); position: absolute; left: 0; top: 0; color: transparent; -webkit-text-stroke: 1.3px var(--ink); transform: translate(2px, -2px); pointer-events: none; }
+
 /* ---------- navigation ---------- */
 .nav { position: fixed; inset: 0 0 auto; z-index: 40; transition: background-color .4s, box-shadow .4s; }
 .nav.is-scrolled { background: rgba(255, 255, 255, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 1px 0 var(--line); }
 .nav-row { display: flex; align-items: center; gap: 2rem; height: 4.5rem; }
-.brand { display: flex; align-items: center; gap: .6rem; text-decoration: none; font-family: var(--display); font-weight: 800; font-size: 1.35rem; }
+.brand { display: flex; align-items: center; gap: .55rem; text-decoration: none; }
+.brand img { width: 34px; height: 34px; }
 .brand img { border-radius: 9px; transition: transform .4s var(--spring); }
 .brand:hover img { transform: rotate(-10deg) scale(1.08); }
 .nav-links { display: flex; gap: 1.75rem; margin-left: auto; }
@@ -252,7 +257,8 @@ kbd { font: 700 .92em var(--body); padding: .1rem .5rem; border-radius: 7px; bac
 .foot { padding: 3.5rem 0 4rem; background: var(--ink); color: #CFC7DC; font-size: .95rem; }
 .foot-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; }
 .foot p + p { margin-top: .75rem; }
-.foot-title { display: flex; align-items: center; gap: .55rem; color: #fff; font: 800 1.15rem/1 var(--display); }
+.foot-title { display: flex; align-items: center; gap: .55rem; }
+.foot .wordmark::after { -webkit-text-stroke-color: #fff; }
 .foot-title img { border-radius: 6px; }
 .foot a { color: #fff; text-underline-offset: .2em; }
 .foot a:hover { color: var(--orange); }
