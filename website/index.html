@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scribe: sign language captions for Google Meet</title>
+<meta name="description" content="Scribe is a Chrome extension that reads American Sign Language from your webcam and writes it as a sentence on your Google Meet video. It runs on your laptop.">
+<meta property="og:title" content="Scribe: sign language captions for Google Meet">
+<meta property="og:description" content="Sign on your webcam. Everyone in the call reads it.">
+<meta property="og:image" content="icon-512.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#">
+      <img src="favicon.svg" width="32" height="32" alt="">
+      <span>Scribe</span>
+    </a>
+    <nav aria-label="Page sections">
+      <a href="#how">How it works</a>
+      <a href="#results">Results</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/Sibi1406/Scribe">Source code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <h1>Sign in your Meet call. Everyone reads it.</h1>
+      <p class="lede">Scribe is a Chrome extension that watches your hands through the webcam, recognises American Sign Language, and writes what you signed as an English sentence on your own Google Meet video. Nobody else needs to install anything.</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="scribe-extension.zip" download>Download the extension</a>
+        <a class="btn btn-quiet" href="#install">How to install it</a>
+      </div>
+      <p class="fine">Free, for Chrome on Windows, Mac and Linux. Version <span data-version>0.6.1</span>.</p>
+    </div>
+
+    <figure class="tile" aria-label="A Meet video tile with a Scribe caption">
+      <div class="tile-screen">
+        <span class="tile-name">You</span>
+        <svg class="tile-body" viewBox="0 0 400 300" aria-hidden="true">
+          <!-- shoulders and head -->
+          <path d="M70 300 C80 230 130 214 200 214 C270 214 320 230 330 300" class="silhouette"/>
+          <circle cx="200" cy="140" r="52" class="silhouette"/>
+          <!-- pose points -->
+          <g class="pose">
+            <line x1="140" y1="228" x2="260" y2="228"/>
+            <line x1="260" y1="228" x2="286" y2="176"/>
+            <circle cx="140" cy="228" r="4"/><circle cx="260" cy="228" r="4"/><circle cx="200" cy="140" r="4"/>
+            <circle cx="286" cy="176" r="4"/>
+          </g>
+          <!-- right hand landmarks -->
+          <g class="hand">
+            <path d="M290 168 L272 140 L268 112 M272 140 L284 132 L283 98 M284 132 L298 132 L300 98 M298 132 L310 138 L316 110 M290 168 L310 138 M290 168 L312 158 L328 144"/>
+            <circle cx="290" cy="168" r="4.5"/><circle cx="268" cy="112" r="4.5"/><circle cx="283" cy="98" r="4.5"/>
+            <circle cx="300" cy="98" r="4.5"/><circle cx="316" cy="110" r="4.5"/><circle cx="328" cy="144" r="4.5"/>
+            <circle cx="272" cy="140" r="3"/><circle cx="284" cy="132" r="3"/><circle cx="298" cy="132" r="3"/><circle cx="310" cy="138" r="3"/>
+          </g>
+        </svg>
+        <div class="caption" aria-live="off"><span id="caption-text">Hello, thank you!</span></div>
+      </div>
+      <figcaption>What the others in the call see: your signs, already written out, on your video.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="how" class="band">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="section-lede">Everything below happens inside your browser, several times a second, while you are in the call.</p>
+    <ol class="flow">
+      <li>
+        <h3>Your camera</h3>
+        <p>Scribe reads the same webcam picture that Meet uses.</p>
+      </li>
+      <li>
+        <h3>Hand and body points</h3>
+        <p>Google's MediaPipe finds 89 points on your hands, lips and shoulders. From here on, Scribe works only with these points, not the picture.</p>
+      </li>
+      <li>
+        <h3>One sign at a time</h3>
+        <p>When your hands rise above chest height a sign starts; when they drop, it ends. A trained model picks which of 250 signs it was.</p>
+      </li>
+      <li>
+        <h3>Words become a sentence</h3>
+        <p>Stop signing for two seconds and Chrome's built-in AI turns the words into English: <q>mom go store</q> becomes <q>Mom is going to the store.</q></p>
+      </li>
+      <li>
+        <h3>Shown and spoken</h3>
+        <p>The sentence is written on your outgoing video, and if you switch it on, a computer voice says it into your microphone.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="privacy">
+  <div class="wrap privacy-grid">
+    <h2>Your video stays on your laptop</h2>
+    <div>
+      <p>The sign model, the sentence AI and the voice all run on your own computer. Scribe has no server. It never uploads your video, your face or your words anywhere. Meet receives your camera picture with the caption drawn on it, exactly as it would receive your normal video.</p>
+      <p>If your laptop cannot run Chrome's built-in AI, Scribe joins the words with simple grammar rules instead, still on your computer.</p>
+    </div>
+  </div>
+</section>
+
+<section id="results" class="band">
+  <div class="wrap">
+    <h2>How well it works today</h2>
+    <p class="section-lede">Scribe is a final-year student project, and these are honest numbers. The model was tested on four people it never saw during training.</p>
+    <dl class="numbers">
+      <div><dt>Signs it knows</dt><dd>250</dd><p>From Google's ASL Signs dataset: everyday words like <i>hello</i>, <i>thank you</i>, <i>mom</i>, <i>water</i>, <i>bed</i>.</p></div>
+      <div><dt>Right on the first guess</dt><dd>68.7%</dd><p>Average over three training runs, for signers it had never seen. The right sign is in its top five 86% of the time.</p></div>
+      <div><dt>Sentences that read well</dt><dd>8 of 8</dd><p>In our sentence test on a laptop with Chrome's built-in AI. The AI takes about one second per sentence.</p></div>
+    </dl>
+    <p class="compare">We compared four kinds of model on the same people. The hybrid model Scribe uses (a 1D-CNN combined with a Transformer) beat an LSTM, a plain 1D-CNN and a plain Transformer in all three runs.</p>
+    <table class="results">
+      <caption>Accuracy on unseen signers, average of 3 runs</caption>
+      <thead><tr><th scope="col">Model</th><th scope="col">Accuracy</th></tr></thead>
+      <tbody>
+        <tr class="ours"><th scope="row">Hybrid 1D-CNN + Transformer (Scribe)</th><td>68.71% <span>± 0.48</span></td></tr>
+        <tr><th scope="row">1D-CNN</th><td>67.72% <span>± 0.13</span></td></tr>
+        <tr><th scope="row">Transformer</th><td>67.41% <span>± 0.48</span></td></tr>
+        <tr><th scope="row">LSTM</th><td>61.72% <span>± 0.43</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="install" class="install">
+  <div class="wrap install-grid">
+    <div>
+      <h2>Install Scribe</h2>
+      <p class="section-lede">Scribe is not in the Chrome Web Store yet, so you add it by hand. It takes about two minutes.</p>
+      <a class="btn btn-primary" href="scribe-extension.zip" download>Download the extension</a>
+    </div>
+    <ol class="steps">
+      <li>Download <b>scribe-extension.zip</b> and unzip it. You get a folder called <b>scribe-extension</b>.</li>
+      <li>In Chrome, type <kbd>chrome://extensions</kbd> in the address bar and press Enter.</li>
+      <li>Turn on <b>Developer mode</b> (top right corner).</li>
+      <li>Click <b>Load unpacked</b> and choose the <b>scribe-extension</b> folder.</li>
+      <li>Click the puzzle icon in Chrome's toolbar and pin <b>Scribe</b>.</li>
+      <li>Click the Scribe icon once and choose <b>Open live sign recognition</b>. Allow the camera, then close that window.</li>
+      <li>Open Meet, click the Scribe icon, and tick <b>Scribe in Meet</b>. Sign with your hands at chest height or higher, then lower them and wait two seconds.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="band limits">
+  <div class="wrap">
+    <h2>Good to know</h2>
+    <dl class="faq">
+      <div><dt>Which signs work?</dt><dd>The 250 single signs from the dataset, one at a time with a short pause between them. Scribe does not yet follow fast, flowing conversation or fingerspelling.</dd></div>
+      <div><dt>What do I need?</dt><dd>Chrome on a laptop or desktop with a webcam. Better sentences need Chrome's built-in AI, which needs roughly 16 GB of memory and 22 GB of free disk.</dd></div>
+      <div><dt>Does everyone in the call need Scribe?</dt><dd>No. Only the person signing installs it. The caption is part of their video, so everyone sees it, even on a phone.</dd></div>
+      <div><dt>Is it fast?</dt><dd>On a typical student laptop the camera points update about 7 times a second, and a word appears well under a second after a sign ends. A sentence adds about one more second.</dd></div>
+    </dl>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <p class="foot-title">Scribe: Sign Captioning and Recognition In Browser-based Environments</p>
+      <p>Final-year B.Tech Information Technology project by Sibiah R. Guide: Mrs. Ramya (HOD).</p>
+    </div>
+    <div>
+      <p>Built on MediaPipe and TensorFlow.js. Trained on the Google ASL Signs dataset. Base paper: Maia, Lopes and David, <i>Neurocomputing</i> 642 (2025).</p>
+      <p><a href="https://github.com/Sibi1406/Scribe">Source code on GitHub</a></p>
+    </div>
+  </div>
+</footer>
+
+<script src="caption.js"></script>
+</body>
+</html>

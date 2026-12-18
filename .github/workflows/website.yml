@@ -1,0 +1,54 @@
+# Builds the Scribe website and the downloadable extension zip, then publishes both on GitHub Pages.
+# Runs every time something in website/ or extension/ changes on main.
+# One-time setup: repo Settings > Pages > Source: "GitHub Actions".
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ["website/**", "extension/**", ".github/workflows/website.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make scribe-extension.zip
+        run: |
+          mkdir -p _site
+          cp -r website/. _site/
+          cp -r extension scribe-extension
+          zip -r -q _site/scribe-extension.zip scribe-extension
+          ls -lh _site/scribe-extension.zip
+
+      - name: Put the extension version on the page
+        run: |
+          VERSION=$(jq -r .version extension/manifest.json)
+          sed -i "s|<span data-version>[^<]*</span>|<span data-version>${VERSION}</span>|" _site/index.html
+          grep -o "data-version>[^<]*" _site/index.html
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

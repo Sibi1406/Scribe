@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Scribe</title>
+  <rect width="128" height="128" rx="28" fill="#1B2440"/>
+  <g fill="none" stroke="#3CCFC0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M58 80 L40 56 L38 28 M40 56 L54 50 L53 18 M54 50 L68 50 L70 18 M68 50 L80 55 L85 30 M58 80 L80 55 M58 80 L82 72 L98 58"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="38" cy="28" r="6"/><circle cx="53" cy="18" r="6"/><circle cx="70" cy="18" r="6"/><circle cx="85" cy="30" r="6"/><circle cx="98" cy="58" r="6"/><circle cx="58" cy="80" r="6"/>
+  </g>
+  <rect x="16" y="92" width="96" height="22" rx="6" fill="#FFD23F"/>
+  <rect x="26" y="100" width="30" height="6" rx="3" fill="#1B2440"/>
+  <rect x="62" y="100" width="40" height="6" rx="3" fill="#1B2440"/>
+</svg>

@@ -13,13 +13,18 @@ Camera → MediaPipe finds the hand, lip and body points → preprocessing → s
 - **Base paper:** Maia, Lopes and David, Neurocomputing 642 (2025) 130421, doi 10.1016/j.neucom.2025.130421.
 - **Training:** Kaggle Notebooks. **Browser:** Chrome extension (Manifest V3).
 
+## Website
+
+Landing page and download: https://sibi1406.github.io/Scribe/ (rebuilt automatically whenever `website/` or `extension/` changes on `main`).
+
 ## Folders
 
 | Folder | What's inside |
 | --- | --- |
 | `notebooks/` | Kaggle notebooks, one per step (import them into Kaggle) |
 | `src/` | Shared Python code: `scribe_prep.py` (preprocessing), `scribe_models.py` (models), `convert_to_tfjs.py` |
-| `extension/` | Chrome extension. Load it at `chrome://extensions` → Developer mode → Load unpacked |
+| `extension/` | Chrome extension. Load it at `chrome://extensions` → Developer mode → Load unpacked. Icons are in `extension/icons/` |
+| `website/` | The Scribe landing page (what Scribe is, how it works, results, install steps). Published on GitHub Pages together with `scribe-extension.zip` by `.github/workflows/website.yml` |
 
 `src/scribe_prep.py` and `extension/common/preprocess.js` must always do exactly the same thing. If you change one, change the other.
 
