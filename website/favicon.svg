@@ -1,13 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <title>Scribe</title>
-  <rect width="128" height="128" rx="28" fill="#1B2440"/>
-  <g fill="none" stroke="#3CCFC0" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M58 80 L40 56 L38 28 M40 56 L54 50 L53 18 M54 50 L68 50 L70 18 M68 50 L80 55 L85 30 M58 80 L80 55 M58 80 L82 72 L98 58"/>
-  </g>
-  <g fill="#FFFFFF">
-    <circle cx="38" cy="28" r="6"/><circle cx="53" cy="18" r="6"/><circle cx="70" cy="18" r="6"/><circle cx="85" cy="30" r="6"/><circle cx="98" cy="58" r="6"/><circle cx="58" cy="80" r="6"/>
-  </g>
-  <rect x="16" y="92" width="96" height="22" rx="6" fill="#FFD23F"/>
-  <rect x="26" y="100" width="30" height="6" rx="3" fill="#1B2440"/>
-  <rect x="62" y="100" width="40" height="6" rx="3" fill="#1B2440"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1D2A5C"/><stop offset="1" stop-color="#080C1F"/></linearGradient>
+    <linearGradient id="ln" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#2BB3A6"/><stop offset="1" stop-color="#A8FFF4"/></linearGradient>
+    <radialGradient id="halo" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#3CCFC0" stop-opacity=".28"/><stop offset="1" stop-color="#3CCFC0" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#bg)"/>
+  <rect x=".75" y=".75" width="126.5" height="126.5" rx="29.25" fill="none" stroke="#FFFFFF" stroke-opacity=".10" stroke-width="1.5"/>
+  <circle cx="64" cy="56" r="44" fill="url(#halo)"/>
+  <path d="M64 86 L52 79 L44 69 L39 61 L35 53 M54 57 L51 44 L50 36 L49 29 M63 55 L63 41 L63 32 L63 24 M72 57 L74 44 L75 36 L76 30 M64 86 L80 61 L84 51 L86 45 L88 39 M64 86 L54 57 L63 55 L72 57 L80 61" fill="none" stroke="url(#ln)" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  
+  <g fill="#FFFFFF"><circle cx="35" cy="53" r="5"/><circle cx="49" cy="29" r="5"/><circle cx="63" cy="24" r="5"/><circle cx="76" cy="30" r="5"/><circle cx="88" cy="39" r="5"/></g>
+  <rect x="36" y="97" width="56" height="9" rx="4.5" fill="#FFD23F"/>
 </svg>
