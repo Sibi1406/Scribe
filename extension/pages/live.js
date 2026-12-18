@@ -124,7 +124,8 @@ function onResult(segment, top, ms, delay) {
   const secs = (segment.endT - segment.startT) / 1000;
   $("preview").textContent = "";
   $("top3").textContent = top.map((t, i) => `${i + 1}. ${t.sign.padEnd(14)} ${(t.p * 100).toFixed(1)}%`).join("\n");
-  const expect = $("expect").value.trim().toLowerCase();
+  const norm = (w) => w.toLowerCase().replace(/[^a-z]/g, ""); // "Thank you" == "thankyou"
+  const expect = norm($("expect").value);
   if (accepted) {
     $("word").textContent = top[0].sign;
     $("conf").textContent = `${(top[0].p * 100).toFixed(0)}% sure, ${segment.frames.length} frames in ${secs.toFixed(1)} s`;
@@ -144,8 +145,8 @@ function onResult(segment, top, ms, delay) {
     mediapipe_ms_median: +median(mpMs).toFixed(1),
   };
   if (expect) {
-    entry.correct_top1 = top[0].sign.toLowerCase() === expect;
-    entry.correct_top3 = top.some((t) => t.sign.toLowerCase() === expect);
+    entry.correct_top1 = norm(top[0].sign) === expect;
+    entry.correct_top3 = top.some((t) => norm(t.sign) === expect);
   }
   log.push(entry);
   showScore();
