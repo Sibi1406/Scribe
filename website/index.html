@@ -65,32 +65,7 @@
       </div>
       <div class="call-stage">
         <div class="tile tile-main">
-          <svg class="person" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-            <defs>
-              <radialGradient id="room" cx="50%" cy="30%" r="80%">
-                <stop offset="0" stop-color="#3B4566"/><stop offset="1" stop-color="#1C2440"/>
-              </radialGradient>
-              <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#5A6588"/><stop offset="1" stop-color="#465174"/>
-              </linearGradient>
-            </defs>
-            <rect width="640" height="400" fill="url(#room)"/>
-            <path d="M150 400 C160 310 230 288 320 288 C410 288 480 310 490 400Z" fill="url(#skin)"/>
-            <ellipse cx="320" cy="190" rx="66" ry="78" fill="url(#skin)"/>
-            <g class="pose-pts">
-              <line x1="246" y1="306" x2="394" y2="306"/>
-              <line x1="394" y1="306" x2="430" y2="246"/>
-              <circle cx="246" cy="306" r="4"/><circle cx="394" cy="306" r="4"/><circle cx="430" cy="246" r="4"/>
-              <circle cx="320" cy="196" r="3.5"/>
-              <path class="lips" d="M304 232 Q320 240 336 232 Q320 226 304 232Z"/>
-            </g>
-            <g class="hand-pts">
-              <path d="M434 236 L412 200 L406 164 M412 200 L428 190 L426 148 M428 190 L446 190 L449 148 M446 190 L462 198 L470 162 M434 236 L462 198 M434 236 L462 224 L482 204"/>
-              <circle cx="434" cy="236" r="5"/><circle cx="406" cy="164" r="5"/><circle cx="426" cy="148" r="5"/>
-              <circle cx="449" cy="148" r="5"/><circle cx="470" cy="162" r="5"/><circle cx="482" cy="204" r="5"/>
-              <circle cx="412" cy="200" r="3.5"/><circle cx="428" cy="190" r="3.5"/><circle cx="446" cy="190" r="3.5"/><circle cx="462" cy="198" r="3.5"/>
-            </g>
-          </svg>
+          <canvas class="person" id="signer-hero" aria-hidden="true"></canvas>
           <div class="burn" aria-live="off"><span id="caption-text">Hello, thank you!</span></div>
           <span class="tile-name">Sibiah</span>
         </div>
@@ -126,18 +101,8 @@
   <div class="wrap how-grid">
     <div class="how-sticky">
       <div class="stage" id="stage" data-step="1" aria-hidden="true">
-        <svg viewBox="0 0 480 360">
-          <rect width="480" height="360" fill="#18213D"/>
-          <path class="s-body" d="M110 360 C118 286 172 268 240 268 C308 268 362 286 370 360Z"/>
-          <ellipse class="s-body" cx="240" cy="176" rx="52" ry="62"/>
-          <line class="s-line" x1="0" y1="250" x2="480" y2="250"/>
-          <g class="s-points">
-            <line x1="182" y1="282" x2="298" y2="282"/><line x1="298" y1="282" x2="326" y2="232"/>
-            <circle cx="182" cy="282" r="4"/><circle cx="298" cy="282" r="4"/><circle cx="326" cy="232" r="4"/><circle cx="240" cy="180" r="3"/>
-            <path class="s-hand" d="M330 222 L314 194 L310 166 M314 194 L326 186 L325 152 M326 186 L340 186 L342 152 M340 186 L352 192 L358 164 M330 222 L352 192 M330 222 L352 212 L368 196"/>
-            <g class="s-tips"><circle cx="310" cy="166" r="4.5"/><circle cx="325" cy="152" r="4.5"/><circle cx="342" cy="152" r="4.5"/><circle cx="358" cy="164" r="4.5"/><circle cx="368" cy="196" r="4.5"/><circle cx="330" cy="222" r="4.5"/></g>
-          </g>
-        </svg>
+        <canvas id="signer-stage"></canvas>
+        <span class="s-line"></span>
         <div class="s-guess">
           <div class="g-row g-top"><span>hello</span><b>91%</b><i style="--w:.91"></i></div>
           <div class="g-row"><span>bye</span><b>4%</b><i style="--w:.04"></i></div>
@@ -216,19 +181,13 @@
     <div>
       <h2 class="sec-title reveal">Tested on people it had never seen</h2>
       <p class="sec-lede reveal">We trained four kinds of model three times each and tested them on four signers left out of training. Scribe's hybrid model came out on top every time.</p>
+    </div>
+    <div>
       <div class="hero-num reveal">
         <p class="num-row"><span class="num" data-count="68.7">68.7</span><span class="unit">%</span></p>
         <p>of signs right on the first guess, out of 250. The right sign is in the top five 86% of the time.</p>
       </div>
     </div>
-    <figure class="bars reveal" aria-label="Accuracy on unseen signers, average of three runs">
-      <figcaption>Accuracy on unseen signers, average of 3 runs</figcaption>
-      <div class="bar is-ours" style="--v:68.71"><span class="b-name">Hybrid CNN + Transformer (Scribe)</span><span class="b-val">68.71%</span><span class="b-track"><i></i></span></div>
-      <div class="bar" style="--v:67.72"><span class="b-name">1D-CNN</span><span class="b-val">67.72%</span><span class="b-track"><i></i></span></div>
-      <div class="bar" style="--v:67.41"><span class="b-name">Transformer</span><span class="b-val">67.41%</span><span class="b-track"><i></i></span></div>
-      <div class="bar" style="--v:61.72"><span class="b-name">LSTM</span><span class="b-val">61.72%</span><span class="b-track"><i></i></span></div>
-      <p class="bars-note">Bars start at 50% so the gaps are easier to see.</p>
-    </figure>
   </div>
 </section>
 
@@ -305,6 +264,7 @@
   </div>
 </footer>
 
+<script src="signer.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
