@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scribe - sentence AI check</title>
+<style>
+ body{font:15px system-ui,sans-serif;max-width:820px;margin:20px auto;padding:0 12px}
+ button{padding:8px 14px;margin:4px 4px 4px 0}
+ #status{background:#f4f4f4;padding:10px;border-radius:6px;white-space:pre-line}
+ table{border-collapse:collapse;width:100%;margin-top:10px}
+ td,th{border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}
+ input{width:60%;padding:6px}
+ .ok{color:#0a7d00;font-weight:bold}.bad{color:#b00020;font-weight:bold}
+</style></head>
+<body>
+ <h1>Sentence AI check (week 6)</h1>
+ <p>Scribe turns the signed words into one English sentence. It first tries Chrome's built-in AI
+    (Gemini Nano, runs on your laptop, nothing is sent to the internet). If your laptop or Chrome can't run it,
+    Scribe uses simple rules instead.</p>
+ <div id="status">Checking…</div>
+ <p><button id="start">1. Get the on-device AI ready (may download ~2-4 GB once)</button></p>
+ <p><button id="run">2. Run the 8 test sentences</button> <button id="save">Download results (.json)</button></p>
+ <p>Try your own: <input id="mine" value="weus go home"> <button id="one">Make sentence</button></p>
+ <table><thead><tr><th>Signed words</th><th>Rules</th><th>On-device AI</th><th>AI time</th></tr></thead><tbody id="rows"></tbody></table>
+ <script type="module" src="sentence_check.js"></script>
+</body></html>

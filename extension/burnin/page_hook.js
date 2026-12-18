@@ -25,20 +25,41 @@
   window.postMessage({ source: "scribe-page", type: "hello" }, "*");
 
   // ---- drawing -------------------------------------------------------------
+  // Splits the caption into at most 2 lines that fit the video width; shrinks the font if needed.
+  function layoutCaption(ctx, text, w, h) {
+    let size = Math.round(h * 0.08);
+    const maxW = w * 0.9;
+    for (let tries = 0; tries < 6; tries++) {
+      ctx.font = `bold ${size}px Arial, sans-serif`;
+      const words = text.split(/\s+/).filter(Boolean);
+      const lines = [];
+      let line = "";
+      for (const word of words) {
+        const test = line ? line + " " + word : word;
+        if (line && ctx.measureText(test).width > maxW) { lines.push(line); line = word; } else line = test;
+      }
+      if (line) lines.push(line);
+      if (lines.length <= 2 && lines.every((l) => ctx.measureText(l).width <= maxW)) return { lines, size };
+      size = Math.round(size * 0.85);
+      if (tries === 5) return { lines: lines.slice(-2), size }; // still too long: keep the newest words
+    }
+  }
+
   function drawCaption(ctx, w, h) {
-    const text = state.caption;
+    const text = String(state.caption || "").trim();
     if (!state.burnOn || !text) return;
-    const size = Math.round(h * 0.08);
-    ctx.font = `bold ${size}px Arial, sans-serif`;
-    const pad = Math.round(size * 0.4);
-    const tw = ctx.measureText(text).width;
-    const bw = tw + pad * 2, bh = size + pad * 2;
+    const { lines, size } = layoutCaption(ctx, text, w, h);
+    const pad = Math.round(size * 0.4), gap = Math.round(size * 0.25);
+    const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    const bw = tw + pad * 2, bh = lines.length * size + (lines.length - 1) * gap + pad * 2;
     const x = (w - bw) / 2, y = h - bh - Math.round(h * 0.05);
     ctx.fillStyle = "rgba(0,0,0,0.65)";
     ctx.fillRect(x, y, bw, bh);
     ctx.fillStyle = "#fff";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, x + pad, y + bh / 2);
+    ctx.textBaseline = "top";
+    ctx.textAlign = "center";
+    lines.forEach((l, i) => ctx.fillText(l, w / 2, y + pad + i * (size + gap)));
+    ctx.textAlign = "start";
   }
 
   // Preferred way (Chrome): read frames with MediaStreamTrackProcessor, write with
@@ -137,7 +158,8 @@
 
   async function speak(samples, rate, label, sentAt) {
     const live = [...mixes].filter((m) => m.original.readyState === "live");
-    if (!live.length) return log("voice: NOT mixed - Meet opened the mic before voice was switched on. Tick the voice switch, then reload this Meet tab.");
+    if (!state.voiceOn) return log("voice: switched off in the Scribe popup, not playing");
+    if (!live.length) return log("voice: NOT mixed - Meet opened the mic before Scribe was loaded. Reload this Meet tab.");
     for (const m of live) {
       if (m.ctx.state !== "running") await m.ctx.resume().catch(() => {});
       const buf = m.ctx.createBuffer(1, samples.length, rate); // Web Audio resamples 24 kHz to the call rate
@@ -166,8 +188,10 @@
     const stream = await realGUM(constraints);
     await waitForSettings();
     const burn = !!constraints?.video && state.burnOn;
-    const talk = !!constraints?.audio && state.voiceOn;
-    if (!burn && !talk) return stream; // both switched off: leave the camera and mic alone
+    // Week 6: the mic is always routed through Scribe's mixer (it just passes your voice through),
+    // so the voice switch can be turned on in the middle of a call without reloading Meet.
+    const talk = !!constraints?.audio;
+    if (!burn && !talk) return stream;
     const tracks = stream.getTracks().map((t) =>
       t.kind === "video" && burn ? wrapTrack(t) : t.kind === "audio" && talk ? wrapAudioTrack(t) : t);
     return new MediaStream(tracks);

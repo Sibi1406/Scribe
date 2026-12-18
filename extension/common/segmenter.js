@@ -74,3 +74,14 @@ export class Segmenter {
     return tooShort ? null : seg;
   }
 }
+
+/** True if a hand's wrist is above the "signing line" (shoulder height + line x shoulder width).
+ *  Hands resting low (desk, lap) do not count. Returns {raised, lineY} (lineY in 0..1 image units or null). */
+export function handRaised(res, line = 0.9) {
+  const hands = [res.leftHandLandmarks?.[0], res.rightHandLandmarks?.[0]].filter(Boolean);
+  const pose = res.poseLandmarks?.[0];
+  const ls = pose?.[11], rs = pose?.[12];
+  if (!ls || !rs) return { raised: hands.length > 0, lineY: null };
+  const lineY = (ls.y + rs.y) / 2 + line * Math.abs(ls.x - rs.x);
+  return { raised: hands.some((h) => h[0].y < lineY), lineY };
+}

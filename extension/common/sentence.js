@@ -1,0 +1,85 @@
+// Signed words (glosses) -> one English sentence.
+// 1st choice: Chrome's built-in on-device AI (Prompt API, Gemini Nano). Nothing leaves the laptop.
+// Backup: simple rules (always available, instant).
+
+// Dataset names that are not normal English words
+const FIX = {
+  thankyou: "thank you", hesheit: "he/she/it", frenchfries: "french fries", glasswindow: "window",
+  callonphone: "call", fireman: "firefighter", TV: "TV", yourself: "yourself", owie: "ouch",
+  minemy: "my", weus: "we", grandpa: "grandpa", grandma: "grandma", haveto: "have to", backyard: "backyard",
+};
+const GREETINGS = new Set(["hello", "bye", "thank you", "please", "yes", "no"]);
+const QUESTION = new Set(["who", "what", "where", "why", "when", "how"]);
+
+export function glossToWords(glosses) {
+  return glosses.map((g) => FIX[g] ?? g.replace(/_/g, " "));
+}
+
+/** Rule-based sentence: clean words, drop repeats, capital letter, sensible punctuation. */
+export function ruleSentence(glosses) {
+  const words = glossToWords(glosses).filter((w, i, a) => i === 0 || w !== a[i - 1]);
+  if (!words.length) return "";
+  const parts = [];
+  let cur = [];
+  for (const w of words) {
+    if (GREETINGS.has(w)) { if (cur.length) parts.push(cur.join(" ")); parts.push(w); cur = []; }
+    else cur.push(w);
+  }
+  if (cur.length) parts.push(cur.join(" "));
+  const q = words.some((w) => QUESTION.has(w));
+  let s = parts.join(", ");
+  s = s.charAt(0).toUpperCase() + s.slice(1);
+  return s + (q ? "?" : GREETINGS.has(words[words.length - 1]) && words.length <= 2 ? "!" : ".");
+}
+
+const SYSTEM = `You turn American Sign Language glosses into one short, natural English sentence.
+Glosses are signed words in ASL order, without small words like "is", "the", "a".
+Rules: keep the meaning, add only small grammar words, do not invent new facts, use at most 15 words,
+reply with the sentence only.`;
+const EXAMPLES = [
+  ["hello thankyou", "Hello, thank you!"],
+  ["mom go store", "Mom is going to the store."],
+  ["weus hungry", "We are hungry."],
+  ["where dog", "Where is the dog?"],
+  ["dad sleep bed", "Dad is sleeping in bed."],
+];
+
+let session = null;
+
+/** "available" | "downloadable" | "downloading" | "unavailable" | "missing" (no API in this Chrome) */
+export async function aiStatus() {
+  if (typeof LanguageModel === "undefined") return "missing";
+  try {
+    return await LanguageModel.availability({ expectedInputs: [{ type: "text", languages: ["en"] }], expectedOutputs: [{ type: "text", languages: ["en"] }] });
+  } catch { return "unavailable"; }
+}
+
+/** Create the AI session. Call from a button click the first time (Chrome needs a click to download). */
+export async function aiStart(onProgress) {
+  if (session) return session;
+  const initialPrompts = [{ role: "system", content: SYSTEM }];
+  for (const [g, s] of EXAMPLES) initialPrompts.push({ role: "user", content: g }, { role: "assistant", content: s });
+  session = await LanguageModel.create({
+    initialPrompts, temperature: 0.2, topK: 3,
+    expectedInputs: [{ type: "text", languages: ["en"] }], expectedOutputs: [{ type: "text", languages: ["en"] }],
+    monitor(m) { m.addEventListener("downloadprogress", (e) => onProgress?.(e.loaded)); },
+  });
+  return session;
+}
+
+/** Best sentence for these glosses. mode = "ai" | "rules". Returns {text, by, ms}. */
+export async function makeSentence(glosses, mode = "ai") {
+  const t0 = performance.now();
+  if (mode === "ai") {
+    try {
+      if (!session && (await aiStatus()) === "available") await aiStart();
+      if (session) {
+        const s = await session.clone(); // fresh copy with the examples, so sentences don't leak into each other
+        let text = (await s.prompt(glosses.join(" "))).trim().split("\n")[0].replace(/^["']|["']$/g, "");
+        s.destroy?.();
+        if (text && text.split(/\s+/).length <= 25) return { text, by: "on-device AI", ms: performance.now() - t0 };
+      }
+    } catch (e) { console.warn("[Scribe] AI sentence failed, using rules", e); }
+  }
+  return { text: ruleSentence(glosses), by: "rules", ms: performance.now() - t0 };
+}

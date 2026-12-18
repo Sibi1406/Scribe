@@ -1,30 +1,40 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Scribe spike</title>
+<html><head><meta charset="utf-8"><title>Scribe</title>
 <style>
- body{font:14px system-ui,sans-serif;width:260px;margin:12px}
+ body{font:14px system-ui,sans-serif;width:280px;margin:12px}
  h1{font-size:16px;margin:0 0 10px}
  label{display:flex;gap:8px;align-items:center;margin:8px 0}
- input[type=text]{width:100%;padding:4px;box-sizing:border-box}
+ input[type=text],select{width:100%;padding:4px;box-sizing:border-box}
  button{width:100%;margin-top:8px;padding:6px}
  .note{color:#555;font-size:12px}
+ .main{font-size:15px;font-weight:bold;background:#eef6ee;padding:8px;border-radius:6px}
+ #status{background:#f4f4f4;border-radius:6px;padding:6px 8px;font-size:12px;white-space:pre-line;min-height:3em}
+ details{margin-top:8px}
 </style></head>
 <body>
- <h1>Scribe (week 5)</h1>
- <label><input type="checkbox" id="burnOn"> Burn caption into my Meet video</label>
- <input type="text" id="caption" maxlength="40" placeholder="Caption text">
- <p class="note">Switch this on <b>before</b> joining, or turn your Meet camera off and on again after changing it.</p>
- <hr>
- <label><input type="checkbox" id="voiceOn"> Mix Scribe's voice into my Meet mic</label>
- <select id="voiceMode" style="width:100%;padding:4px">
+ <h1>Scribe (week 6)</h1>
+ <label class="main"><input type="checkbox" id="scribeOn"> Scribe in Meet (camera → captions)</label>
+ <div id="status">Off</div>
+ <p style="margin:8px 0 2px">Sentences made by:</p>
+ <select id="sentenceMode">
+  <option value="ai">Chrome on-device AI (rules if not ready)</option>
+  <option value="rules">Simple rules only</option>
+ </select>
+ <label><input type="checkbox" id="burnOn"> Show caption on my Meet video</label>
+ <label><input type="checkbox" id="voiceOn"> Speak the sentence into my Meet mic</label>
+ <select id="voiceMode">
   <option value="mix">My mic + Scribe voice</option>
   <option value="only">Scribe voice only (my mic silent)</option>
  </select>
- <button id="say">Say it in Meet now</button>
- <p class="note">Save a word first on the voice check page. Keep your Meet mic <b>unmuted</b>.</p>
- <hr>
- <button id="live"><b>Open live sign recognition</b></button>
- <button id="voice">Open voice check</button>
- <button id="landmarks">Open landmark check</button>
- <button id="tfjs">Open TF.js model check</button>
+ <p class="note">Keep your Meet mic <b>unmuted</b> for the voice. Open Meet <b>after</b> loading this extension.</p>
+ <button id="sentence">Open sentence AI check</button>
+ <button id="live">Open live sign recognition (test window)</button>
+ <details><summary>Older test tools</summary>
+  <input type="text" id="caption" maxlength="80" placeholder="Type a caption by hand">
+  <button id="say">Say the saved voice clip in Meet now</button>
+  <button id="voice">Open voice check</button>
+  <button id="landmarks">Open landmark check</button>
+  <button id="tfjs">Open TF.js model check</button>
+ </details>
  <script src="popup.js"></script>
 </body></html>

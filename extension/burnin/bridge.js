@@ -20,7 +20,8 @@ function sendClip() {
 chrome.storage.local.get(DEFAULTS, send);
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.voiceSay) return sendClip();
-  if (changes.voiceClip && Object.keys(changes).length === 1) return;
+  // only resend settings when one of them changed (the engine writes its status often)
+  if (!Object.keys(changes).some((k) => k in DEFAULTS)) return;
   chrome.storage.local.get(DEFAULTS, send);
 });
 // page_hook.js asks again in case it started after our first message

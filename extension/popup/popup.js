@@ -1,15 +1,48 @@
-const DEFAULTS = { burnOn: false, caption: "HELLO", voiceOn: false, voiceMode: "mix" };
+const DEFAULTS = { scribeOn: false, sentenceMode: "ai", burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", engineStatus: null };
 const $ = (id) => document.getElementById(id);
+const page = (p) => chrome.runtime.getURL(p);
+
+function showStatus(s, on) {
+  if (!on) return ($("status").textContent = "Off. Tick the box above to start.");
+  if (!s || s.state === "off") return ($("status").textContent = "Starting… (loading the models takes a few seconds)");
+  const age = (Date.now() - (s.at || 0)) / 1000;
+  const lines = [];
+  if (s.state === "error") {
+    lines.push("Problem: " + s.error);
+    if (/Permission|NotAllowed/i.test(s.error)) lines.push("Fix: open the live sign recognition window once, click Allow for the camera, close it, then switch Scribe off and on.");
+  } else {
+    lines.push(`State: ${s.state}${age > 5 ? " (no update for " + Math.round(age) + " s)" : ""}   ${s.fps || 0} fps`);
+    if (s.lastWord) lines.push("Last sign: " + s.lastWord);
+    if (s.words?.length && !s.sentence) lines.push("Words: " + s.words.join(" "));
+    if (s.sentence) lines.push(`Sentence: "${s.sentence}" (${s.sentenceBy})`);
+    if (s.error) lines.push("Note: " + s.error);
+  }
+  $("status").textContent = lines.join("\n");
+}
+
 chrome.storage.local.get(DEFAULTS, (s) => {
-  $("burnOn").checked = s.burnOn; $("caption").value = s.caption;
-  $("voiceOn").checked = s.voiceOn; $("voiceMode").value = s.voiceMode;
+  for (const k of ["scribeOn", "burnOn", "voiceOn"]) $(k).checked = s[k];
+  $("sentenceMode").value = s.sentenceMode; $("voiceMode").value = s.voiceMode; $("caption").value = s.caption;
+  showStatus(s.engineStatus, s.scribeOn);
+});
+chrome.storage.onChanged.addListener((c) => {
+  if (c.engineStatus || c.scribeOn) chrome.storage.local.get(DEFAULTS, (s) => showStatus(s.engineStatus, s.scribeOn));
+});
+
+$("scribeOn").addEventListener("change", (e) => {
+  const on = e.target.checked;
+  // switching Scribe on also switches the caption on (that is the whole point)
+  chrome.storage.local.set(on ? { scribeOn: true, burnOn: true, engineStatus: null } : { scribeOn: false });
+  if (on) $("burnOn").checked = true;
 });
 $("burnOn").addEventListener("change", (e) => chrome.storage.local.set({ burnOn: e.target.checked }));
-$("caption").addEventListener("input", (e) => chrome.storage.local.set({ caption: e.target.value }));
 $("voiceOn").addEventListener("change", (e) => chrome.storage.local.set({ voiceOn: e.target.checked }));
 $("voiceMode").addEventListener("change", (e) => chrome.storage.local.set({ voiceMode: e.target.value }));
+$("sentenceMode").addEventListener("change", (e) => chrome.storage.local.set({ sentenceMode: e.target.value }));
+$("caption").addEventListener("input", (e) => chrome.storage.local.set({ caption: e.target.value }));
 $("say").addEventListener("click", () => chrome.storage.local.set({ voiceSay: Date.now() }));
-$("live").addEventListener("click", () => chrome.windows.create({ url: chrome.runtime.getURL("pages/live.html"), type: "popup", width: 1100, height: 820 }));
-$("voice").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("pages/voice_check.html") }));
-$("landmarks").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("pages/landmarks.html") }));
-$("tfjs").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("pages/tfjs_check.html") }));
+$("sentence").addEventListener("click", () => chrome.tabs.create({ url: page("pages/sentence_check.html") }));
+$("live").addEventListener("click", () => chrome.windows.create({ url: page("pages/live.html"), type: "popup", width: 1100, height: 820 }));
+$("voice").addEventListener("click", () => chrome.tabs.create({ url: page("pages/voice_check.html") }));
+$("landmarks").addEventListener("click", () => chrome.tabs.create({ url: page("pages/landmarks.html") }));
+$("tfjs").addEventListener("click", () => chrome.tabs.create({ url: page("pages/tfjs_check.html") }));

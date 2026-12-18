@@ -31,8 +31,8 @@ Camera → MediaPipe finds the hand, lip and body points → preprocessing → s
 | 2 | LSTM and 1D-CNN baselines | Done: 1D-CNN 67.68%, LSTM 61.33% test accuracy |
 | 3 | Transformer and the hybrid model | Done: best hybrid 69.38%, all hybrids beat all baselines (1 seed) |
 | 4 | 3 seeds for all models, results table, export to TF.js; text-to-speech spike | Done: hybrid 68.71 ± 0.48% vs best baseline 1D-CNN 67.72 ± 0.13%; hybrid wins all 3 seeds |
-| 5 | Extension: camera, MediaPipe and the model in the browser | Built: live page (sign cutter, word on screen, test mode, words to Meet caption and voice) |
-| 6 | Burn-in captions for all participants, no-sign handling, latency; sentence captions (LLM) and spoken captions | |
+| 5 | Extension: camera, MediaPipe and the model in the browser | Done: live page; hello 3/3, thank you 4/5 on the student's laptop (CPU, ~7 fps) |
+| 6 | Burn-in captions for all participants, no-sign handling, latency; sentence captions (LLM) and spoken captions | Built: one switch runs Scribe in the background (offscreen page); words → sentence (Chrome on-device AI, rules as backup) → 2-line caption in Meet → voice |
 | 7 | Own-webcam test, live Meet test | |
 | 8 | Report, slides, demo video | |
 

@@ -1,24 +1,41 @@
 {
   "manifest_version": 3,
-  "name": "Scribe (week 5)",
-  "version": "0.5.0",
-  "description": "Scribe: live ASL sign recognition, burn a caption into the Meet camera video, mix a spoken word into the Meet mic, compare browser landmarks with the Kaggle data, and test a TF.js model.",
-  "action": { "default_popup": "popup/popup.html", "default_title": "Scribe spike" },
-  "permissions": ["storage"],
+  "name": "Scribe (week 6)",
+  "version": "0.6.0",
+  "description": "Scribe: live ASL sign recognition inside Google Meet. Signs become words, words become an English sentence, burned into your Meet video and spoken into your Meet mic.",
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Scribe"
+  },
+  "permissions": [
+    "storage",
+    "offscreen"
+  ],
   "content_scripts": [
     {
-      "matches": ["https://meet.google.com/*"],
-      "js": ["burnin/page_hook.js"],
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "burnin/page_hook.js"
+      ],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["https://meet.google.com/*"],
-      "js": ["burnin/bridge.js"],
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "burnin/bridge.js"
+      ],
       "run_at": "document_start"
     }
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "background": {
+    "service_worker": "background.js"
   }
 }

@@ -1,0 +1,171 @@
+// Scribe engine (week 6). Runs in a hidden "offscreen" page, so it keeps working while you look at Meet.
+//   camera -> MediaPipe Holistic -> sign cutter -> preprocessing -> hybrid model (TF.js WASM)
+//   -> words -> (pause) -> sentence (on-device AI or rules) -> Meet caption (burn-in) -> voice
+// It talks to the Meet tab only through chrome.storage (caption, voiceClip/voiceSay), like the live page.
+import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bundle.mjs";
+import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
+import { Segmenter, handRaised } from "../common/segmenter.js";
+import { makeSentence } from "../common/sentence.js";
+
+// Offscreen pages may only use chrome.runtime, so storage goes through the background script.
+const store = {
+  get: (defaults) => chrome.runtime.sendMessage({ to: "bg", op: "get", defaults }),
+  set: (values) => chrome.runtime.sendMessage({ to: "bg", op: "set", values }),
+  listeners: [],
+  onChanged: { addListener: (f) => store.listeners.push(f) },
+};
+chrome.runtime.onMessage.addListener((m) => { if (m?.to === "engine" && m.changes) store.listeners.forEach((f) => f(m.changes)); });
+
+const S = {               // settings (from the popup, chrome.storage)
+  threshold: 0.3, gapMs: 500, line: 0.9, sentenceMode: "ai", sentencePauseMs: 2000,
+  voiceOn: false, camera: "640x480", delegate: "GPU",
+};
+const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
+const log = (...a) => console.log("[Scribe engine]", ...a);
+let landmarker, model, labels, seg, track, running = true;
+let lastWordT = 0, sentenceTimer = null;
+const fpsTimes = [], mpTimes = [];
+
+async function loadSettings() {
+  const s = await store.get({ threshold: 30, gapMs: 500, line: 0.9, sentenceMode: "ai", voiceOn: false, camera: "640x480", delegate: "GPU" });
+  Object.assign(S, s, { threshold: s.threshold / 100 });
+  if (seg) seg.o.GAP_MS = S.gapMs;
+}
+store.onChanged.addListener((c) => {
+  if (["threshold", "gapMs", "line", "sentenceMode", "voiceOn"].some((k) => k in c)) loadSettings();
+});
+
+let lastPush = 0;
+function publish(force = false) {
+  const now = performance.now();
+  if (!force && now - lastPush < 500) return;
+  lastPush = now;
+  store.set({ engineStatus: { ...st, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)), at: Date.now() } });
+}
+const median = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
+
+function setCaption(text) { store.set({ caption: text }); }
+
+// ------------------------------------------------------------------ start
+async function start() {
+  await loadSettings();
+  tf.env().set("WASM_HAS_MULTITHREAD_SUPPORT", false);
+  tf.wasm.setWasmPaths(chrome.runtime.getURL("lib/tfjs/"));
+  await tf.setBackend("wasm"); await tf.ready();
+  model = await tf.loadGraphModel(chrome.runtime.getURL("model/model.json"));
+  labels = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json();
+  const w = model.predict(tf.zeros([1, SEQ_LEN, N_FEATURES])); await w.data(); w.dispose();
+
+  const fileset = await FilesetResolver.forVisionTasks(chrome.runtime.getURL("lib/mediapipe/wasm"));
+  const make = (delegate) => HolisticLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: chrome.runtime.getURL("lib/mediapipe/holistic_landmarker.task"), delegate },
+    runningMode: "VIDEO",
+  });
+  try { landmarker = await make(S.delegate); } catch (e) { log("GPU failed, using CPU", e?.message); landmarker = await make("CPU"); }
+
+  const [cw, ch] = S.camera.split("x").map(Number);
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: cw, height: ch }, audio: false });
+  track = stream.getVideoTracks()[0];
+  seg = new Segmenter({ GAP_MS: S.gapMs });
+  st.state = "waiting";
+  publish(true);
+  log("running", track.label);
+  frameLoop();
+}
+
+// Frames come straight from the camera track. maxBufferSize 1 = always the newest frame (old ones are dropped).
+async function frameLoop() {
+  const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
+  const canvas = new OffscreenCanvas(2, 2), ctx = canvas.getContext("2d");
+  while (running) {
+    const { value: frame, done } = await reader.read();
+    if (done) break;
+    try {
+      if (canvas.width !== frame.displayWidth) { canvas.width = frame.displayWidth; canvas.height = frame.displayHeight; }
+      ctx.drawImage(frame, 0, 0);
+      const now = performance.now();
+      const t0 = performance.now();
+      const res = landmarker.detectForVideo(canvas, now);
+      mpTimes.push(performance.now() - t0); if (mpTimes.length > 60) mpTimes.shift();
+      fpsTimes.push(now); while (now - fpsTimes[0] > 1000) fpsTimes.shift();
+      onFrame(res, now);
+    } catch (e) { st.error = e.message; log(e); }
+    finally { frame.close(); }
+    publish();
+  }
+}
+
+function onFrame(res, now) {
+  const { raised } = handRaised(res, S.line);
+  const done = seg.push(resultToFrame(res), raised, now);
+  const was = st.state;
+  st.state = seg.signing ? "signing" : "waiting";
+  if (st.state === "signing" && was !== "signing" && sentenceTimer) { clearTimeout(sentenceTimer); sentenceTimer = null; }
+  if (done) classify(done);
+}
+
+// ------------------------------------------------------------------ model
+async function classify(segment) {
+  const t0 = performance.now();
+  const x = tf.tensor(features89(dominantFlip(select(segment.frames))), [1, SEQ_LEN, N_FEATURES]);
+  const y = model.predict(x);
+  const p = await y.data();
+  tf.dispose([x, y]);
+  st.modelMs = Math.round(performance.now() - t0);
+  let best = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[best]) best = i;
+  const word = labels[best], conf = p[best];
+  log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${segment.frames.length} frames, ${segment.reason})`);
+  if (conf < S.threshold) { st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
+  if (st.sentence) { st.words = []; st.sentence = ""; }          // a new sentence starts
+  if (st.words[st.words.length - 1] !== word) st.words.push(word); // ignore an accidental repeat
+  st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`;
+  lastWordT = performance.now();
+  setCaption(st.words.join(" ").toUpperCase() + " …");
+  publish(true);
+  clearTimeout(sentenceTimer);
+  sentenceTimer = setTimeout(finishSentence, S.sentencePauseMs); // pause after the last word = sentence done
+}
+
+async function finishSentence() {
+  sentenceTimer = null;
+  if (!st.words.length || seg.signing) return;
+  const { text, by, ms } = await makeSentence(st.words, S.sentenceMode);
+  st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;
+  log(`sentence (${st.sentenceBy}): ${text}`);
+  setCaption(text);
+  publish(true);
+  if (S.voiceOn) speak(text);
+}
+
+// ------------------------------------------------------------------ voice
+let tts = null, ttsLoading = null;
+async function loadTts() {
+  const { FilesetResolver: AF, TextToSpeech } = await import("../lib/mediapipe-audio/audio_bundle.mjs");
+  const voiceUrl = localStorage.getItem("scribeVoiceUrl") || "https://huggingface.co/litert-community/phonon-31m-en/resolve/main/phonon_int8.litertlm";
+  const res = await (await caches.open("scribe-voice-models")).match(voiceUrl);
+  if (!res) throw new Error("voice model not downloaded yet (open the voice check page once)");
+  const files = await AF.forAudioTasks(chrome.runtime.getURL("lib/mediapipe-audio/wasm"));
+  tts = await TextToSpeech.createFromOptions(files, { baseOptions: { modelAssetBuffer: new Uint8Array(await res.arrayBuffer()), delegate: "CPU" } });
+  await tts.synthesize("ok"); // warm-up: the first real sentence starts faster
+  log("voice ready");
+}
+async function speak(text) {
+  try {
+    if (!tts) { ttsLoading ??= loadTts(); await ttsLoading; }
+    const t0 = performance.now();
+    const r = await tts.synthesize(text);
+    const b = new Uint8Array(r.samples.buffer, r.samples.byteOffset, r.samples.byteLength);
+    let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    await store.set({ voiceClip: { b64: btoa(s), rate: r.sampleRateHz, label: text } });
+    await store.set({ voiceSay: Date.now() });
+    st.voiceMs = Math.round(performance.now() - t0);
+    publish(true);
+  } catch (e) { st.error = "voice: " + e.message; ttsLoading = null; publish(true); }
+}
+store.onChanged.addListener((c) => { if (c.voiceOn?.newValue && !tts) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); });
+
+start().then(() => { if (S.voiceOn) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); })
+  .catch((e) => { st.state = "error"; st.error = e.message; publish(true); log("start failed", e); });
+
+// for automated tests only
+globalThis.__scribeEngine = { st, classifyFrames: (frames) => classify({ frames, reason: "test" }), finishSentence };
