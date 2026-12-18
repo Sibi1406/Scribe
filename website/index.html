@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scribe: sign language captions for Google Meet</title>
 <meta name="description" content="Scribe is a Chrome extension that reads American Sign Language from your webcam and writes it as a sentence on your Google Meet video. It runs on your laptop.">
-<meta name="theme-color" content="#0E1630">
+<meta name="theme-color" content="#FFF1E6">
 <meta property="og:title" content="Scribe: sign language captions for Google Meet">
 <meta property="og:description" content="Sign on your webcam. Everyone in the call reads it.">
 <meta property="og:image" content="icon-512.png">
@@ -14,13 +14,45 @@
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
 
 <a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+  <symbol id="signer" viewBox="0 0 400 300">
+    <path d="M146 124 C132 58 268 54 254 124 L268 250 C232 262 168 262 132 250 Z" fill="#2A1E3B"/>
+    <path d="M100 300 C104 246 146 222 200 222 C254 222 296 246 300 300 Z" fill="#6C8CFF"/>
+    <path d="M170 226 Q200 246 230 226" fill="none" stroke="#5574EE" stroke-width="6" stroke-linecap="round"/>
+    <rect x="185" y="186" width="30" height="44" rx="12" fill="#E9A27E"/>
+    <rect x="185" y="200" width="30" height="10" fill="#D98E6A"/>
+    <ellipse cx="200" cy="148" rx="46" ry="52" fill="#E9A27E"/>
+    <path d="M152 146 C146 96 190 80 224 90 C244 96 256 118 250 146 C238 122 216 108 196 112 C178 116 162 130 152 146 Z" fill="#2A1E3B"/>
+    <circle cx="183" cy="152" r="4" fill="#2A1E3B"/><circle cx="217" cy="152" r="4" fill="#2A1E3B"/>
+    <circle cx="172" cy="168" r="7" fill="#FF9AD5" opacity=".55"/><circle cx="228" cy="168" r="7" fill="#FF9AD5" opacity=".55"/>
+    <path d="M187 172 Q200 184 213 172" fill="none" stroke="#2A1E3B" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M276 300 L292 214" stroke="#6C8CFF" stroke-width="40" stroke-linecap="round"/>
+    <path d="M292 226 L300 178" stroke="#E9A27E" stroke-width="22" stroke-linecap="round"/>
+    <g class="wave" style="transform-origin:301.6px 176.6px"><g transform="translate(262 104) scale(3.3)">
+      <g fill="none" stroke="#E9A27E" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g>
+      <path d="M6 10 L18 9 L21.5 14 L19.5 19.5 L14 21.6 L9 20.6 L3.5 16.5 Z" fill="#E9A27E"/>
+      <g fill="none" stroke="#2A1E3B" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" transform="translate(.6 -.5)"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g>
+    </g></g>
+  </symbol>
+<symbol id="friend" viewBox="0 0 200 150">
+    <path d="M40 150 C42 118 66 104 100 104 C134 104 158 118 160 150 Z" fill="#FFD23F"/>
+    <rect x="90" y="84" width="20" height="26" rx="8" fill="#8D5A3B"/>
+    <circle cx="100" cy="66" r="28" fill="#8D5A3B"/>
+    <g fill="#2A1E3B"><circle cx="80" cy="44" r="12"/><circle cx="96" cy="36" r="13"/><circle cx="113" cy="40" r="12"/><circle cx="124" cy="52" r="9"/><circle cx="76" cy="56" r="8"/></g>
+    <circle cx="90" cy="70" r="3" fill="#2A1E3B"/><circle cx="110" cy="70" r="3" fill="#2A1E3B"/>
+    <path d="M92 82 Q100 89 108 82" fill="none" stroke="#2A1E3B" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+  </defs>
+</svg>
+
 
 <header class="nav" id="nav">
   <div class="wrap nav-row">
@@ -43,7 +75,8 @@
 <!-- 1. Opening -->
 <section class="hero" id="top">
   <div class="hero-light" aria-hidden="true"></div>
-  <div class="wrap hero-head">
+  <div class="wrap hero-grid">
+  <div class="hero-head">
     <p class="pill reveal" style="--d:0"><span class="dot"></span>Free Chrome extension for Google Meet</p>
     <h1 class="hero-title">
       <span class="line"><span style="--d:1">Sign in your call.</span></span>
@@ -56,32 +89,29 @@
     </div>
   </div>
 
-  <div class="wrap">
-    <figure class="call reveal-up" style="--d:5" aria-label="A Google Meet call where the signer's video carries a Scribe caption">
-      <div class="call-bar">
-        <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="call-url">meet.google.com/abc-defg-hij</span>
-        <span class="call-ext" aria-hidden="true"><img src="favicon.svg" width="16" height="16" alt=""></span>
+  <div class="hero-visual">
+    <figure class="call reveal-up" style="--d:5" aria-label="A video call: the signer's video carries a Scribe caption that a friend reads">
+      <div class="frame frame-main">
+        <svg class="person" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#signer"/></svg>
+        <div class="burn" aria-live="off"><span id="caption-text">Hello, thank you!</span></div>
+        <span class="tile-name">Sibiah</span>
+        <span class="live"><i></i>Scribe on</span>
       </div>
-      <div class="call-stage">
-        <div class="tile tile-main">
-          <canvas class="person" id="signer-hero" aria-hidden="true"></canvas>
-          <div class="burn" aria-live="off"><span id="caption-text">Hello, thank you!</span></div>
-          <span class="tile-name">Sibiah</span>
-        </div>
-        <div class="tile-side">
-          <div class="tile tile-small"><span class="avatar" style="--h:#6C5B8C">A</span><span class="tile-name">Anitha</span></div>
-          <div class="tile tile-small"><span class="avatar" style="--h:#3F7C78">R</span><span class="tile-name">Rahul</span></div>
-        </div>
+      <div class="frame frame-friend">
+        <svg class="person" viewBox="0 0 200 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#friend"/></svg>
+        <span class="tile-name">Rahul</span>
+        <span class="bubble" aria-hidden="true"><i></i><i></i><i></i></span>
       </div>
       <div class="call-controls" aria-hidden="true">
         <span class="ctl"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 17v4"/></svg></span>
         <span class="ctl"><svg viewBox="0 0 24 24"><path d="M15 10l5-3v10l-5-3M4 7h11v10H4z"/></svg></span>
-        <span class="ctl"><svg viewBox="0 0 24 24"><path d="M4 6h16v10H8l-4 4z"/></svg></span>
         <span class="ctl ctl-end"><svg viewBox="0 0 24 24"><path d="M3 14c5-5 13-5 18 0l-3 2-2-2v-2c-3-1-5-1-8 0v2l-2 2z"/></svg></span>
       </div>
+      <span class="float-chip chip-a" aria-hidden="true">HELLO</span>
+      <span class="float-chip chip-b" aria-hidden="true">THANK YOU</span>
     </figure>
     <p class="call-note reveal" style="--d:6">What the others in the call see. The caption is part of your video, so it shows on every screen, even phones.</p>
+  </div>
   </div>
 </section>
 
@@ -101,7 +131,11 @@
   <div class="wrap how-grid">
     <div class="how-sticky">
       <div class="stage" id="stage" data-step="1" aria-hidden="true">
-        <canvas id="signer-stage"></canvas>
+        <div class="scene">
+          <svg class="person" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><use href="#signer"/></svg>
+          <div class="track"><b></b><b></b><b></b><b></b><span>hand</span></div>
+          <span class="rec"><i></i>Camera on</span>
+        </div>
         <span class="s-line"></span>
         <div class="s-guess">
           <div class="g-row g-top"><span>hello</span><b>91%</b><i style="--w:.91"></i></div>
@@ -120,10 +154,10 @@
         <h3>Your camera</h3>
         <p>Scribe reads the same webcam picture that Meet uses. You don't open any extra window.</p>
       </li>
-      <li data-step="2" data-label="89 points">
+      <li data-step="2" data-label="Hands found">
         <span class="n">2</span>
-        <h3>89 points, not a picture</h3>
-        <p>Google's MediaPipe finds points on your hands, lips and shoulders. From here on Scribe only looks at these points, which is why it runs on a normal laptop.</p>
+        <h3>It finds your hands</h3>
+        <p>Google's MediaPipe tracks your hands, lips and shoulders. Scribe works with their positions, not the picture itself, which is why it runs on a normal laptop.</p>
       </li>
       <li data-step="3" data-label="Sign model">
         <span class="n">3</span>
@@ -258,13 +292,12 @@
       <p>Sign Captioning and Recognition In Browser-based Environments. Final-year B.Tech Information Technology project by Sibiah R. Guide: Mrs. Ramya (HOD).</p>
     </div>
     <div>
-      <p>Built on MediaPipe and TensorFlow.js. Trained on the Google ASL Signs dataset. Base paper: Maia, Lopes and David, <i>Neurocomputing</i> 642 (2025).</p>
+      <p>Built on MediaPipe and TensorFlow.js. Hand drawing based on the Lucide hand icon (ISC). Trained on the Google ASL Signs dataset. Base paper: Maia, Lopes and David, <i>Neurocomputing</i> 642 (2025).</p>
       <p><a href="https://github.com/Sibi1406/Scribe">Source code on GitHub</a></p>
     </div>
   </div>
 </footer>
 
-<script src="signer.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
