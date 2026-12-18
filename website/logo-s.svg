@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="16 10 96 106">
+  <title>Scribe</title>
+  <defs>
+    <mask id="ring" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+      <path d="M85 37 C79 27 67 24 57 26 C43 29 37 41 42 51 C47 61 63 62 73 66 C88 72 92 86 83 96 C74 105 53 104 42 92" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M85 37 C79 27 67 24 57 26 C43 29 37 41 42 51 C47 61 63 62 73 66 C88 72 92 86 83 96 C74 105 53 104 42 92" fill="none" stroke="#000" stroke-width="17.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  
+  <path d="M85 37 C79 27 67 24 57 26 C43 29 37 41 42 51 C47 61 63 62 73 66 C88 72 92 86 83 96 C74 105 53 104 42 92" fill="none" stroke="#FF8A4C" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <g transform="translate(3.5 -3.5)"><rect width="128" height="128" fill="#2A1E3B" mask="url(#ring)"/></g>
+</svg>
