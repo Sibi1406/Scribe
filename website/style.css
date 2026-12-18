@@ -49,7 +49,7 @@ h1, h2, h3 { margin: 0; font-family: var(--display); font-weight: 800; }
 .nav.is-scrolled { background: rgba(255, 255, 255, .82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 1px 0 var(--line); }
 .nav-row { display: flex; align-items: center; gap: 2rem; height: 4.5rem; }
 .brand { display: flex; align-items: baseline; text-decoration: none; }
-.logo-s { height: 2.35rem; width: auto; align-self: center; margin-right: -.18em; translate: 0 .02rem; }
+.logo-s { height: 2.3rem; width: auto; align-self: center; margin-right: -.12em; translate: 0 -.12rem; }
 .logo-rest { font: 800 1.6rem/1 var(--display); letter-spacing: -.02em; }
 .brand .logo-s { transition: transform .4s var(--spring); }
 .brand:hover .logo-s { transform: rotate(-8deg) scale(1.08); }
