@@ -79,14 +79,6 @@
   }, { rootMargin: "-45% 0px -45% 0px" });
   steps.forEach((s) => stepper.observe(s));
 
-  // Point-cloud signers (signer.js)
-  if (window.Signer) {
-    const hero = document.getElementById("signer-hero");
-    if (hero) Signer(hero);
-    const st = document.getElementById("signer-stage");
-    if (st) Signer(st, { mode: () => (stage.dataset.step === "1" ? "scan" : "full") });
-  }
-
   // Hero caption: words appear one by one, then the finished sentence.
   const cap = document.getElementById("caption-text");
   if (cap && !reduce) {
@@ -112,7 +104,7 @@
       cap.append(w, c);
     };
     (async () => {
-      await wait(2600);
+      await wait(1200);
       for (;;) {
         for (const s of scenes) {
           for (let i = 1; i <= s.words.length; i++) { showWords(s.words.slice(0, i)); await wait(850); }

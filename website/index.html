@@ -21,6 +21,13 @@
 <body>
 
 <a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="handGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#7FE6DA"/></linearGradient>
+    <symbol id="hand" viewBox="0 0 24 24"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g></symbol>
+  </defs>
+</svg>
+
 
 <header class="nav" id="nav">
   <div class="wrap nav-row">
@@ -43,7 +50,8 @@
 <!-- 1. Opening -->
 <section class="hero" id="top">
   <div class="hero-light" aria-hidden="true"></div>
-  <div class="wrap hero-head">
+  <div class="wrap hero-grid">
+  <div class="hero-head">
     <p class="pill reveal" style="--d:0"><span class="dot"></span>Free Chrome extension for Google Meet</p>
     <h1 class="hero-title">
       <span class="line"><span style="--d:1">Sign in your call.</span></span>
@@ -56,7 +64,7 @@
     </div>
   </div>
 
-  <div class="wrap">
+  <div class="hero-visual">
     <figure class="call reveal-up" style="--d:5" aria-label="A Google Meet call where the signer's video carries a Scribe caption">
       <div class="call-bar">
         <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -65,7 +73,10 @@
       </div>
       <div class="call-stage">
         <div class="tile tile-main">
-          <canvas class="person" id="signer-hero" aria-hidden="true"></canvas>
+          <div class="scene" aria-hidden="true">
+            <div class="aurora"><i></i><i></i><i></i></div>
+            <svg class="hand-art"><use href="#hand"/></svg>
+          </div>
           <div class="burn" aria-live="off"><span id="caption-text">Hello, thank you!</span></div>
           <span class="tile-name">Sibiah</span>
         </div>
@@ -82,6 +93,7 @@
       </div>
     </figure>
     <p class="call-note reveal" style="--d:6">What the others in the call see. The caption is part of your video, so it shows on every screen, even phones.</p>
+  </div>
   </div>
 </section>
 
@@ -101,7 +113,12 @@
   <div class="wrap how-grid">
     <div class="how-sticky">
       <div class="stage" id="stage" data-step="1" aria-hidden="true">
-        <canvas id="signer-stage"></canvas>
+        <div class="scene">
+          <div class="aurora"><i></i><i></i><i></i></div>
+          <svg class="hand-art"><use href="#hand"/></svg>
+          <div class="track"><b></b><b></b><b></b><b></b><span>hand</span></div>
+          <span class="rec"><i></i>Camera on</span>
+        </div>
         <span class="s-line"></span>
         <div class="s-guess">
           <div class="g-row g-top"><span>hello</span><b>91%</b><i style="--w:.91"></i></div>
@@ -120,10 +137,10 @@
         <h3>Your camera</h3>
         <p>Scribe reads the same webcam picture that Meet uses. You don't open any extra window.</p>
       </li>
-      <li data-step="2" data-label="89 points">
+      <li data-step="2" data-label="Hands found">
         <span class="n">2</span>
-        <h3>89 points, not a picture</h3>
-        <p>Google's MediaPipe finds points on your hands, lips and shoulders. From here on Scribe only looks at these points, which is why it runs on a normal laptop.</p>
+        <h3>It finds your hands</h3>
+        <p>Google's MediaPipe tracks your hands, lips and shoulders. Scribe works with their positions, not the picture itself, which is why it runs on a normal laptop.</p>
       </li>
       <li data-step="3" data-label="Sign model">
         <span class="n">3</span>
@@ -258,13 +275,12 @@
       <p>Sign Captioning and Recognition In Browser-based Environments. Final-year B.Tech Information Technology project by Sibiah R. Guide: Mrs. Ramya (HOD).</p>
     </div>
     <div>
-      <p>Built on MediaPipe and TensorFlow.js. Trained on the Google ASL Signs dataset. Base paper: Maia, Lopes and David, <i>Neurocomputing</i> 642 (2025).</p>
+      <p>Built on MediaPipe and TensorFlow.js. Hand symbol from Lucide (ISC). Trained on the Google ASL Signs dataset. Base paper: Maia, Lopes and David, <i>Neurocomputing</i> 642 (2025).</p>
       <p><a href="https://github.com/Sibi1406/Scribe">Source code on GitHub</a></p>
     </div>
   </div>
 </footer>
 
-<script src="signer.js"></script>
 <script src="main.js"></script>
 </body>
 </html>
