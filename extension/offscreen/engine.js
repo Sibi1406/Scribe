@@ -16,7 +16,7 @@ const store = {
 };
 
 const S = {               // settings (from the popup, chrome.storage)
-  threshold: 0.3, gapMs: 500, line: 0.9, sentenceMode: "ai", sentencePauseMs: 2000,
+  threshold: 0.5, gapMs: 500, line: 0.9, sentenceMode: "ai", sentencePauseMs: 2000,
   voiceOn: false, camera: "640x480", delegate: "CPU",
 };
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
@@ -26,7 +26,7 @@ let lastWordT = 0, sentenceTimer = null;
 const fpsTimes = [], mpTimes = [];
 
 async function loadSettings() {
-  const s = await store.get({ threshold: 30, gapMs: 500, line: 0.9, sentenceMode: "ai", voiceOn: false, camera: "640x480", delegate: "CPU" });
+  const s = await store.get({ threshold: 50, gapMs: 500, line: 0.9, sentenceMode: "ai", voiceOn: false, camera: "640x480", delegate: "CPU" });
   Object.assign(S, s, { threshold: s.threshold / 100 });
   if (seg) seg.o.GAP_MS = S.gapMs;
 }
@@ -125,6 +125,7 @@ function onFrame(res, now, src) {
 }
 
 // ------------------------------------------------------------------ model
+const engineLog = [];
 async function classify(segment) {
   const t0 = performance.now();
   const x = tf.tensor(features89(dominantFlip(select(segment.frames))), [1, SEQ_LEN, N_FEATURES]);
@@ -135,6 +136,12 @@ async function classify(segment) {
   let best = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[best]) best = i;
   const word = labels[best], conf = p[best];
   log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${segment.frames.length} frames, ${segment.reason})`);
+  // keep the last 100 guesses (with top 3) so the popup can download them as a log
+  const top3 = [...p].map((v, i) => [i, v]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i, v]) => `${labels[i]} ${(v * 100).toFixed(0)}%`);
+  engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), top3, frames: segment.frames.length, handFrames: segment.handFrames,
+    ms: Math.round((segment.endT ?? 0) - (segment.startT ?? 0)), reason: segment.reason, used: conf >= S.threshold, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
+  if (engineLog.length > 100) engineLog.shift();
+  store.set({ engineLog });
   if (conf < S.threshold) { st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
   if (st.sentence) { st.words = []; st.sentence = ""; }          // a new sentence starts
   if (st.words[st.words.length - 1] !== word) st.words.push(word); // ignore an accidental repeat
@@ -152,6 +159,8 @@ async function finishSentence() {
   const { text, by, ms } = await makeSentence(st.words, S.sentenceMode);
   st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;
   log(`sentence (${st.sentenceBy}): ${text}`);
+  engineLog.push({ at: new Date().toISOString(), sentence: text, from: [...st.words], by: st.sentenceBy });
+  store.set({ engineLog });
   setCaption(text);
   publish(true);
   if (S.voiceOn) speak(text);

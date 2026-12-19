@@ -1,4 +1,4 @@
-const DEFAULTS = { scribeOn: false, sentenceMode: "ai", burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", engineStatus: null };
+const DEFAULTS = { threshold: 50, scribeOn: false, sentenceMode: "ai", burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", engineStatus: null };
 const $ = (id) => document.getElementById(id);
 const page = (p) => chrome.runtime.getURL(p);
 
@@ -23,6 +23,7 @@ function showStatus(s, on) {
 
 chrome.storage.local.get(DEFAULTS, (s) => {
   for (const k of ["scribeOn", "burnOn", "voiceOn"]) $(k).checked = s[k];
+  $("threshold").value = s.threshold; $("thrVal").textContent = s.threshold;
   $("sentenceMode").value = s.sentenceMode; $("voiceMode").value = s.voiceMode; $("caption").value = s.caption;
   showStatus(s.engineStatus, s.scribeOn);
 });
@@ -35,6 +36,12 @@ $("scribeOn").addEventListener("change", (e) => {
   // switching Scribe on also switches the caption on (that is the whole point)
   chrome.storage.local.set(on ? { scribeOn: true, burnOn: true, caption: "", engineStatus: null } : { scribeOn: false });
   if (on) $("burnOn").checked = true;
+});
+$("threshold").addEventListener("input", (e) => { $("thrVal").textContent = e.target.value; chrome.storage.local.set({ threshold: +e.target.value }); });
+$("getLog").addEventListener("click", async () => {
+  const { engineLog = [] } = await chrome.storage.local.get("engineLog");
+  const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), version: chrome.runtime.getManifest().version, log: engineLog }, null, 2)], { type: "application/json" });
+  Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `scribe_meet_log_${Date.now()}.json` }).click();
 });
 $("burnOn").addEventListener("change", (e) => chrome.storage.local.set({ burnOn: e.target.checked }));
 $("voiceOn").addEventListener("change", (e) => chrome.storage.local.set({ voiceOn: e.target.checked }));

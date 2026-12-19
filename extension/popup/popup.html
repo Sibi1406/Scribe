@@ -20,6 +20,10 @@
   <option value="ai">Chrome on-device AI (rules if not ready)</option>
   <option value="rules">Simple rules only</option>
  </select>
+ <p style="margin:8px 0 2px">Only use a sign when Scribe is at least <b id="thrVal">50</b>% sure:</p>
+ <input type="range" id="threshold" min="20" max="90" step="5" style="width:100%">
+ <p class="note">Wrong words? Move it right. Missing words? Move it left.</p>
+ <button id="getLog">Download Scribe log (last 100 signs)</button>
  <label><input type="checkbox" id="burnOn"> Show caption on my Meet video</label>
  <label><input type="checkbox" id="voiceOn"> Speak the sentence into my Meet mic</label>
  <select id="voiceMode">
