@@ -7,6 +7,14 @@
  <p>Scribe reads your signs from the camera. Everything stays on your laptop.</p>
  <p>Chrome will show a box at the top left of this window. Click <b>Allow</b> (or <b>Allow while visiting the site</b>).</p>
  <button id="ask">Ask again</button>
+ <div id="fix" style="display:none;margin-top:20px;text-align:left;background:#fff8e1;padding:14px;border-radius:8px">
+  <b>No box appeared?</b> Chrome stops asking after the question was closed a few times. Fix it once:
+  <ol>
+   <li>Click <button id="settings">Open Scribe's camera setting</button></li>
+   <li>Next to <b>Camera</b>, choose <b>Allow</b>.</li>
+   <li>Come back to this tab and click <b>Ask again</b>.</li>
+  </ol>
+ </div>
  <div id="msg">Waiting for you to click Allow…</div>
  <script src="camera.js"></script>
 </body></html>

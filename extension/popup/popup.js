@@ -41,6 +41,7 @@ $("voiceMode").addEventListener("change", (e) => chrome.storage.local.set({ voic
 $("sentenceMode").addEventListener("change", (e) => chrome.storage.local.set({ sentenceMode: e.target.value }));
 $("caption").addEventListener("input", (e) => chrome.storage.local.set({ caption: e.target.value }));
 $("say").addEventListener("click", () => chrome.storage.local.set({ voiceSay: Date.now() }));
+$("camera").addEventListener("click", () => chrome.tabs.create({ url: page("pages/camera.html") }));
 $("sentence").addEventListener("click", () => chrome.tabs.create({ url: page("pages/sentence_check.html") }));
 $("live").addEventListener("click", () => chrome.windows.create({ url: page("pages/live.html"), type: "popup", width: 1100, height: 820 }));
 $("voice").addEventListener("click", () => chrome.tabs.create({ url: page("pages/voice_check.html") }));

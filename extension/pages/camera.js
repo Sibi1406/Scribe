@@ -11,7 +11,10 @@ async function ask() {
   } catch (e) {
     msg.textContent = `Not allowed yet (${e.message}). Click "Ask again". If no box appears, click the camera icon in the address bar and choose Allow, then click "Ask again".`;
     msg.style.background = "#fde8e8";
+    document.getElementById("fix").style.display = "block";
   }
 }
 document.getElementById("ask").onclick = ask;
+document.getElementById("settings").onclick = () =>
+  chrome.tabs.create({ url: "chrome://settings/content/siteDetails?site=" + encodeURIComponent(location.origin) });
 ask();
