@@ -12,6 +12,7 @@ function showStatus(s, on) {
     if (/Permission|NotAllowed/i.test(s.error)) lines.push("Fix: a tab \"Scribe needs your camera\" opens by itself. Click Allow there. Scribe then starts again on its own.");
   } else {
     lines.push(`State: ${s.state}${age > 5 ? " (no update for " + Math.round(age) + " s)" : ""}   ${s.fps || 0} fps`);
+    if (s.seen) lines.push(`Camera sees: body ${s.seen.body}%, hands ${s.seen.hand}%, hands above line ${s.seen.raised}%`);
     if (s.lastWord) lines.push("Last sign: " + s.lastWord);
     if (s.words?.length && !s.sentence) lines.push("Words: " + s.words.join(" "));
     if (s.sentence) lines.push(`Sentence: "${s.sentence}" (${s.sentenceBy})`);

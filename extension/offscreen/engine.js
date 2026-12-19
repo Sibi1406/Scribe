@@ -95,8 +95,13 @@ async function frameLoop() {
   }
 }
 
+const handLog = []; // last ~2 s: [handSeen, handRaised, bodySeen]
 function onFrame(res, now) {
   const { raised } = handRaised(res, S.line);
+  handLog.push([!!(res.leftHandLandmarks?.length || res.rightHandLandmarks?.length), raised, !!res.poseLandmarks?.length]);
+  if (handLog.length > 20) handLog.shift();
+  const pct = (i) => Math.round((100 * handLog.filter((h) => h[i]).length) / handLog.length);
+  st.seen = { hand: pct(0), raised: pct(1), body: pct(2) };
   const done = seg.push(resultToFrame(res), raised, now);
   const was = st.state;
   st.state = seg.signing ? "signing" : "waiting";
