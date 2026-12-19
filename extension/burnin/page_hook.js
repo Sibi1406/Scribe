@@ -187,7 +187,9 @@
   md.getUserMedia = async function (constraints) {
     const stream = await realGUM(constraints);
     await waitForSettings();
-    const burn = !!constraints?.video && state.burnOn;
+    // Week 6: the camera is always routed through Scribe too (the caption is only drawn when it is
+    // switched on), so Scribe can be switched on after Meet has opened the camera.
+    const burn = !!constraints?.video;
     // Week 6: the mic is always routed through Scribe's mixer (it just passes your voice through),
     // so the voice switch can be turned on in the middle of a call without reloading Meet.
     const talk = !!constraints?.audio;
