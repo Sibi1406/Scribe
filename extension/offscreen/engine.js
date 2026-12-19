@@ -1,4 +1,5 @@
-// Scribe engine (week 6). Runs in a hidden "offscreen" page, so it keeps working while you look at Meet.
+// Scribe engine (week 6). Runs in a small box that Scribe adds to the Meet tab (a hidden background page
+// was slowed down by Chrome until it froze, so it now lives in the visible Meet tab).
 //   camera -> MediaPipe Holistic -> sign cutter -> preprocessing -> hybrid model (TF.js WASM)
 //   -> words -> (pause) -> sentence (on-device AI or rules) -> Meet caption (burn-in) -> voice
 // It talks to the Meet tab only through chrome.storage (caption, voiceClip/voiceSay), like the live page.
@@ -7,18 +8,16 @@ import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } 
 import { Segmenter, handRaised } from "../common/segmenter.js";
 import { makeSentence } from "../common/sentence.js";
 
-// Offscreen pages may only use chrome.runtime, so storage goes through the background script.
+// The engine runs in a small extension frame inside the Meet tab (week 6.1), so it can use chrome.storage.
 const store = {
-  get: (defaults) => chrome.runtime.sendMessage({ to: "bg", op: "get", defaults }),
-  set: (values) => chrome.runtime.sendMessage({ to: "bg", op: "set", values }),
-  listeners: [],
-  onChanged: { addListener: (f) => store.listeners.push(f) },
+  get: (defaults) => chrome.storage.local.get(defaults),
+  set: (values) => chrome.storage.local.set(values),
+  onChanged: { addListener: (f) => chrome.storage.onChanged.addListener((c, area) => area === "local" && f(c)) },
 };
-chrome.runtime.onMessage.addListener((m) => { if (m?.to === "engine" && m.changes) store.listeners.forEach((f) => f(m.changes)); });
 
 const S = {               // settings (from the popup, chrome.storage)
   threshold: 0.3, gapMs: 500, line: 0.9, sentenceMode: "ai", sentencePauseMs: 2000,
-  voiceOn: false, camera: "640x480", delegate: "GPU",
+  voiceOn: false, camera: "640x480", delegate: "CPU",
 };
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
 const log = (...a) => console.log("[Scribe engine]", ...a);
@@ -27,7 +26,7 @@ let lastWordT = 0, sentenceTimer = null;
 const fpsTimes = [], mpTimes = [];
 
 async function loadSettings() {
-  const s = await store.get({ threshold: 30, gapMs: 500, line: 0.9, sentenceMode: "ai", voiceOn: false, camera: "640x480", delegate: "GPU" });
+  const s = await store.get({ threshold: 30, gapMs: 500, line: 0.9, sentenceMode: "ai", voiceOn: false, camera: "640x480", delegate: "CPU" });
   Object.assign(S, s, { threshold: s.threshold / 100 });
   if (seg) seg.o.GAP_MS = S.gapMs;
 }
@@ -88,7 +87,7 @@ async function frameLoop() {
       const res = landmarker.detectForVideo(canvas, now);
       mpTimes.push(performance.now() - t0); if (mpTimes.length > 60) mpTimes.shift();
       fpsTimes.push(now); while (now - fpsTimes[0] > 1000) fpsTimes.shift();
-      onFrame(res, now);
+      onFrame(res, now, canvas);
     } catch (e) { st.error = e.message; log(e); }
     finally { frame.close(); }
     publish();
@@ -96,8 +95,24 @@ async function frameLoop() {
 }
 
 const handLog = []; // last ~2 s: [handSeen, handRaised, bodySeen]
-function onFrame(res, now) {
-  const { raised } = handRaised(res, S.line);
+const view = document.getElementById("view"), vctx = view.getContext("2d"), info = document.getElementById("info");
+let lastDraw = 0;
+function drawPreview(src, res, lineY, now) {
+  if (now - lastDraw < 100) return; // 10 times a second is enough for a preview
+  lastDraw = now;
+  const w = view.width, h = view.height;
+  vctx.save(); vctx.translate(w, 0); vctx.scale(-1, 1); // mirror, like Meet's self view
+  vctx.drawImage(src, 0, 0, w, h);
+  if (lineY != null) { vctx.strokeStyle = "#0f0"; vctx.setLineDash([6, 4]); vctx.lineWidth = 2; vctx.beginPath(); vctx.moveTo(0, lineY * h); vctx.lineTo(w, lineY * h); vctx.stroke(); }
+  vctx.fillStyle = "#ff0";
+  for (const hand of [res.leftHandLandmarks?.[0], res.rightHandLandmarks?.[0]]) for (const p of hand ?? []) vctx.fillRect(p.x * w - 2, p.y * h - 2, 4, 4);
+  vctx.restore();
+  info.textContent = `${st.state === "signing" ? "✋ signing…" : "ready"} · ${fpsTimes.length} fps` + (st.lastWord ? ` · ${st.lastWord}` : "");
+}
+
+function onFrame(res, now, src) {
+  const { raised, lineY } = handRaised(res, S.line);
+  drawPreview(src, res, lineY, now);
   handLog.push([!!(res.leftHandLandmarks?.length || res.rightHandLandmarks?.length), raised, !!res.poseLandmarks?.length]);
   if (handLog.length > 20) handLog.shift();
   const pct = (i) => Math.round((100 * handLog.filter((h) => h[i]).length) / handLog.length);
@@ -168,6 +183,12 @@ async function speak(text) {
   } catch (e) { st.error = "voice: " + e.message; ttsLoading = null; publish(true); }
 }
 store.onChanged.addListener((c) => { if (c.voiceOn?.newValue && !tts) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); });
+
+setInterval(() => { if (st.state !== "starting" && st.state !== "error" && fpsTimes.length && performance.now() - fpsTimes[fpsTimes.length - 1] > 3000) {
+  st.error = "camera frames stopped"; publish(true);
+  // The GPU setting froze MediaPipe in tests: fall back to CPU (the Scribe box restarts by itself).
+  if (S.delegate === "GPU") { log("frames stopped on GPU, switching to CPU"); store.set({ delegate: "CPU" }); }
+} }, 2000);
 
 start().then(() => { if (S.voiceOn) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); })
   .catch((e) => { st.state = "error"; st.error = e.message; publish(true); log("start failed", e); });

@@ -1,8 +1,12 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Scribe engine</title></head>
+<html><head><meta charset="utf-8"><title>Scribe engine</title>
+<style>html,body{margin:0;background:#111;color:#fff;font:12px system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100%;height:auto}#info{padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style></head>
 <body>
- <!-- Hidden page that runs Scribe in the background while you are in Meet:
-      camera -> MediaPipe -> sign cutter -> model -> words -> sentence -> caption (+ voice) -->
+ <!-- Small box Scribe adds to the Meet tab: camera -> MediaPipe -> sign cutter -> model -> words -> sentence -> caption (+ voice).
+      The preview is mirrored like Meet's self view; yellow dots = hands, green dashes = signing line. -->
+ <canvas id="view" width="192" height="144"></canvas>
+ <div id="info">Starting Scribe…</div>
  <script src="../lib/tfjs/tf.es2017.min.js"></script>
  <script src="../lib/tfjs/tf-backend-wasm.es2017.min.js"></script>
  <script type="module" src="engine.js"></script>

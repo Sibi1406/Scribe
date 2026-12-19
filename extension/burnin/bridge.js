@@ -30,3 +30,29 @@ window.addEventListener("message", (e) => {
     chrome.storage.local.get(DEFAULTS, send);
   }
 });
+
+// ---- week 6: the Scribe engine runs in a small box in this Meet tab while "Scribe in Meet" is on.
+// (A hidden background page was slowed down by Chrome until it froze; a visible tab is not.)
+let box = null;
+function syncEngine({ scribeOn, camera, delegate }) {
+  if (window !== window.top) return;
+  if (!scribeOn) { box?.remove(); box = null; return; }
+  const src = chrome.runtime.getURL(`offscreen/engine.html?c=${camera}&d=${delegate}`);
+  if (box && box.dataset.src === src) return;
+  box?.remove();
+  box = document.createElement("iframe");
+  box.dataset.src = src;
+  box.src = src;
+  box.allow = "camera";
+  box.title = "Scribe";
+  Object.assign(box.style, { position: "fixed", left: "12px", bottom: "96px", width: "192px", height: "166px",
+    border: "2px solid #f07b22", borderRadius: "8px", zIndex: 2147483647, background: "#111" });
+  (document.body || document.documentElement).appendChild(box);
+}
+const ENGINE_KEYS = { scribeOn: false, camera: "640x480", delegate: "CPU" };
+const startEngine = () => chrome.storage.local.get(ENGINE_KEYS, syncEngine);
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startEngine); else startEngine();
+chrome.storage.onChanged.addListener((c) => {
+  if (c.cameraOk && box) { box.remove(); box = null; } // camera was just allowed: start again
+  if (c.cameraOk || Object.keys(c).some((k) => k in ENGINE_KEYS)) startEngine();
+});

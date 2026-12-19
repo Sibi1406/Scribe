@@ -4,7 +4,7 @@ const page = (p) => chrome.runtime.getURL(p);
 
 function showStatus(s, on) {
   if (!on) return ($("status").textContent = "Off. Tick the box above to start.");
-  if (!s || s.state === "off") return ($("status").textContent = "Starting… (loading the models takes a few seconds)");
+  if (!s || s.state === "off") return ($("status").textContent = "Open (or reload) your Meet tab. A small Scribe box appears at the bottom left of Meet and starts in a few seconds.");
   const age = (Date.now() - (s.at || 0)) / 1000;
   const lines = [];
   if (s.state === "error") {

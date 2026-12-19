@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Scribe: sign language captions for Meet",
-  "version": "0.6.5",
+  "version": "0.6.6",
   "description": "Sign in ASL on your webcam. Scribe turns your signs into an English sentence, writes it on your Meet video and can speak it into the call. Runs on your laptop.",
   "icons": {
     "16": "icons/icon16.png",
@@ -18,8 +18,7 @@
     }
   },
   "permissions": [
-    "storage",
-    "offscreen"
+    "storage"
   ],
   "content_scripts": [
     {
@@ -47,5 +46,15 @@
   },
   "background": {
     "service_worker": "background.js"
-  }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "offscreen/engine.html"
+      ],
+      "matches": [
+        "https://meet.google.com/*"
+      ]
+    }
+  ]
 }
