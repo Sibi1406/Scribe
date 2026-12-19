@@ -8,7 +8,7 @@
   if (window.__scribeHooked) return;
   window.__scribeHooked = true;
 
-  const state = { burnOn: false, caption: "HELLO", voiceOn: false, voiceMode: "mix", ready: false };
+  const state = { burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", ready: false };
   const mixes = new Set(); // one entry per microphone track Meet opened through Scribe
   const log = (...a) => console.log("[Scribe]", ...a);
 

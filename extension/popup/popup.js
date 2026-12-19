@@ -9,7 +9,7 @@ function showStatus(s, on) {
   const lines = [];
   if (s.state === "error") {
     lines.push("Problem: " + s.error);
-    if (/Permission|NotAllowed/i.test(s.error)) lines.push("Fix: open the live sign recognition window once, click Allow for the camera, close it, then switch Scribe off and on.");
+    if (/Permission|NotAllowed/i.test(s.error)) lines.push("Fix: a tab \"Scribe needs your camera\" opens by itself. Click Allow there. Scribe then starts again on its own.");
   } else {
     lines.push(`State: ${s.state}${age > 5 ? " (no update for " + Math.round(age) + " s)" : ""}   ${s.fps || 0} fps`);
     if (s.lastWord) lines.push("Last sign: " + s.lastWord);
@@ -32,7 +32,7 @@ chrome.storage.onChanged.addListener((c) => {
 $("scribeOn").addEventListener("change", (e) => {
   const on = e.target.checked;
   // switching Scribe on also switches the caption on (that is the whole point)
-  chrome.storage.local.set(on ? { scribeOn: true, burnOn: true, engineStatus: null } : { scribeOn: false });
+  chrome.storage.local.set(on ? { scribeOn: true, burnOn: true, caption: "", engineStatus: null } : { scribeOn: false });
   if (on) $("burnOn").checked = true;
 });
 $("burnOn").addEventListener("change", (e) => chrome.storage.local.set({ burnOn: e.target.checked }));

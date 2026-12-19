@@ -1,7 +1,7 @@
 // Runs in the extension's own (isolated) world on meet.google.com.
 // It reads the popup settings from chrome.storage and passes them to page_hook.js,
 // which runs inside the page itself and cannot read chrome.storage.
-const DEFAULTS = { burnOn: false, caption: "HELLO", voiceOn: false, voiceMode: "mix" };
+const DEFAULTS = { burnOn: false, caption: "", voiceOn: false, voiceMode: "mix" };
 
 function send(settings) {
   window.postMessage({ source: "scribe-ext", type: "settings", settings }, "*");

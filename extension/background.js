@@ -36,5 +36,21 @@ chrome.storage.onChanged.addListener((c) => {
     engineOpen().then((open) => open && chrome.offscreen.closeDocument().then(sync));
   }
 });
+// The hidden engine page can't show Chrome's "Allow camera" box, so when it is refused
+// we open a normal tab that asks, then restart the engine.
+let askedCamera = false;
+chrome.storage.onChanged.addListener((c) => {
+  const st = c.engineStatus?.newValue;
+  if (st?.state === "error" && /Permission|NotAllowed/i.test(st.error || "") && !askedCamera) {
+    askedCamera = true;
+    chrome.tabs.create({ url: chrome.runtime.getURL("pages/camera.html") });
+  }
+  if (c.cameraOk) {
+    askedCamera = false;
+    engineOpen().then((open) => (open ? chrome.offscreen.closeDocument() : null)).then(sync);
+  }
+  if (c.scribeOn?.newValue === false) askedCamera = false;
+});
+
 chrome.runtime.onStartup.addListener(() => sync());
 chrome.runtime.onInstalled.addListener(() => sync());
