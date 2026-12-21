@@ -58,15 +58,18 @@ function buildStream(clips, fps, gap, { lead = 1.0, between = 0.7, tail = 1.6 } 
 }
 
 async function runStream(frames, fps, cfg) {
-  const seg = new Segmenter({ GAP_MS: 500, MIN_HAND_FRAMES: cfg.minHand, STILL_MS: cfg.stillMs, MIN_SIGN_MS: cfg.minSignMs, MAX_MS: cfg.maxMs });
-  const still = new StillTracker(cfg.stillMs, cfg.stillLimit);
+  const seg = new Segmenter({ GAP_MS: cfg.gapMs ?? 500, MIN_HAND_FRAMES: cfg.minHandMs ? Math.max(2, Math.round((cfg.minHandMs * fps) / 1000)) : cfg.minHand,
+    STILL_MS: cfg.stillMs, MIN_SIGN_MS: cfg.minSignMs, MAX_MS: cfg.maxMs, START_FRAMES: cfg.startFrames ?? 2 });
+  const still = new StillTracker(cfg.stillWinMs ?? cfg.stillMs, cfg.stillLimit);
   const words = [], all = [];
   let t = 0;
   const handle = async (s) => {
     const r = await classify89(tf, model, s.frames, { windows: cfg.windows });
     all.push({ word: labels[r.best], conf: +r.conf.toFixed(3), reason: s.reason, n: s.frames.length });
+    if (cfg.debug) console.log("[replay] seg", s.reason, s.frames.length, s.handFrames, labels[r.best], r.conf.toFixed(2));
     if (r.conf >= cfg.threshold && words[words.length - 1] !== labels[r.best]) words.push(labels[r.best]);
   };
+  let dropped = 0;
   for (const f of frames) {
     t += 1000 / fps;
     const { raised } = raised89(f, cfg.line);
@@ -77,7 +80,9 @@ async function runStream(frames, fps, cfg) {
 }
 
 // ---------------------------------------------------------------- tests
-export const BASE = { threshold: 0.5, line: 0.9, useStill: true, stillMs: 450, stillLimit: 0.12, minSignMs: 600, minHand: 5, maxMs: 3000, windows: true };
+// BEFORE = settings of v0.6.10-0.6.11; BASE = tuned settings the Meet engine uses from v0.6.12
+export const BEFORE = { threshold: 0.5, line: 0.9, useStill: true, stillMs: 450, stillLimit: 0.12, minSignMs: 600, minHand: 5, maxMs: 3000, windows: true };
+export const BASE = { ...BEFORE, minHandMs: 250, startFrames: 1, stillWinMs: 300, stillMs: 250 };
 
 export async function runAll(pack, { fpsList = [30, 15, 10, 7], cfg = BASE, maxClips = Infinity, sentences = 120 } = {}) {
   tfReady ??= setup(); await tfReady;
@@ -96,7 +101,8 @@ export async function runAll(pack, { fpsList = [30, 15, 10, 7], cfg = BASE, maxC
       r.raisedFrac += sign.filter((f) => raised89(f, cfg.line).raised).length / sign.length;
       // 2) live stream: hands down between signs, and hands held up and still
       for (const gap of ["down", "still"]) {
-        const { words } = await runStream(buildStream([c], fps, gap), fps, cfg);
+        const { words, all } = await runStream(buildStream([c], fps, gap), fps, cfg);
+        (report.raw ??= []).push({ fps, gap, sign: c.sign, segs: all.map((a) => [a.word, a.conf, a.reason[6] ?? "", a.n]) });
         const m = r[gap];
         if (words.length === 1 && words[0] === c.sign) m.exact++;
         if (words.includes(c.sign)) m.found++;
@@ -109,8 +115,9 @@ export async function runAll(pack, { fpsList = [30, 15, 10, 7], cfg = BASE, maxC
     seed = 7;
     for (let i = 0; i < Math.min(sentences, clips.length); i++) {
       const trio = [0, 1, 2].map(() => clips[Math.floor(rnd() * clips.length)]);
-      const { words } = await runStream(buildStream(trio, fps, "still"), fps, cfg);
+      const { words, all } = await runStream(buildStream(trio, fps, "still"), fps, cfg);
       const want = trio.map((c) => c.sign);
+      (report.rawSent ??= []).push({ fps, want, segs: all.map((a) => [a.word, a.conf]) });
       r.sent.n++; r.sent.words += 3;
       if (JSON.stringify(words) === JSON.stringify(want)) r.sent.exact++;
       r.sent.wordsRight += want.filter((x, k) => words.includes(x)).length;
@@ -138,4 +145,4 @@ document.getElementById("run").onclick = async () => {
   window.__replayReport = rep;
   say("\nDone.");
 };
-window.__replay = { loadPack, runAll, BASE, buildStream, runStream };
+window.__replay = { loadPack, runAll, BASE, BEFORE, buildStream, runStream };

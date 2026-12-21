@@ -35,6 +35,7 @@ export class Segmenter {
     this.startT = 0;
     this.lastHandT = 0;
     this.lastHandIdx = -1;  // index in this.frames of the last frame with a hand
+    this.lastMoveIdx = -1;  // index in this.frames of the last frame where a hand was moving
     this.stillSince = null; // time the hands stopped moving (inside a sign)
   }
 
@@ -57,12 +58,14 @@ export class Segmenter {
         this.startT = t;
         this.lastHandT = t;
         this.lastHandIdx = this.frames.length - 1;
+        this.lastMoveIdx = this.lastHandIdx;
       }
       return null;
     }
     // signing
     this.frames.push(frame);
     if (hand) { this.handFrames++; this.lastHandT = t; this.lastHandIdx = this.frames.length - 1; }
+    if (hand && still !== true) this.lastMoveIdx = this.frames.length - 1;
     if (t - this.lastHandT >= o.GAP_MS) return this._finish(t, "hands down");
     if (still === true && hand) {
       this.stillSince ??= t;
@@ -76,12 +79,16 @@ export class Segmenter {
   current() { return this.signing ? this.frames.slice(0, this.lastHandIdx + 2) : null; }
 
   _finish(t, reason) {
-    const frames = this.frames.slice(0, this.lastHandIdx + 2); // drop the trailing no-hand frames, keep 1
+    // drop the trailing no-hand frames (keep 1); after "hands still" also drop the held-still frames,
+    // so the model sees the movement and not half a second of frozen hands
+    const end = reason === "hands still" ? Math.min(this.lastHandIdx, this.lastMoveIdx) : this.lastHandIdx;
+    const frames = this.frames.slice(0, end + 2);
     const seg = { frames, startT: this.startT, endT: t, handFrames: this.handFrames, reason };
     const tooShort = this.handFrames < this.o.MIN_HAND_FRAMES;
     const stillSigning = reason === "max length";
     this.reset();
     if (stillSigning) { this.handRun = this.o.START_FRAMES - 1; } // hands are still up: restart quickly
+    if (tooShort && this.onDrop) this.onDrop(seg);
     return tooShort ? null : seg;
   }
 }

@@ -66,7 +66,9 @@ async function start() {
   const [cw, ch] = S.camera.split("x").map(Number);
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: cw, height: ch }, audio: false });
   track = stream.getVideoTracks()[0];
-  seg = new Segmenter({ GAP_MS: S.gapMs, MIN_HAND_FRAMES: 5 });
+  // Tuned on 750 real test-person clips replayed at 7-10 fps (v0.6.12): start on 1 raised-hand frame,
+  // keep a piece if it has hands for ~0.25 s, end after 0.25 s of still hands (0.3 s window).
+  seg = new Segmenter({ GAP_MS: S.gapMs, START_FRAMES: 1, MIN_HAND_FRAMES: 2, STILL_MS: 250 });
   setCaption(""); // no old sentence from the last call
   st.state = "waiting";
   publish(true);
@@ -96,7 +98,7 @@ async function frameLoop() {
   }
 }
 
-const still = new StillTracker();
+const still = new StillTracker(300);
 
 const handLog = []; // last ~2 s: [handSeen, handRaised, bodySeen]
 const $ = (id) => document.getElementById(id);
@@ -155,6 +157,7 @@ function processFrame(f, now, { hand, raised, body }) {
   if (handLog.length > 20) handLog.shift();
   const pct = (i) => Math.round((100 * handLog.filter((h) => h[i]).length) / handLog.length);
   st.seen = { hand: pct(0), raised: pct(1), body: pct(2) };
+  seg.o.MIN_HAND_FRAMES = Math.max(2, Math.round(0.25 * (fpsTimes.length || 8))); // ~0.25 s of hands at any speed
   const done = seg.push(f, raised, now, still.push(f, now));
   const was = st.state;
   st.state = seg.signing ? "signing" : "waiting";

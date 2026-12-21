@@ -23,14 +23,16 @@ export class StillTracker {
     this.hist.push({ t, w: [f[LH_WRIST], f[RH_WRIST]], sw });
     while (this.hist.length && t - this.hist[0].t > this.windowMs) this.hist.shift();
     if (this.hist.length < 3) return false;
-    let spread = 0;
+    let spread = 0, seen = false;
     for (const k of [0, 1]) {
       const pts = this.hist.map((h) => h.w[k]).filter(ok);
       if (pts.length < 2) continue;
+      seen = true;
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
       spread = Math.max(spread, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
     }
-    return spread / sw < this.limit;
+    // a hand seen in fewer than 2 recent frames has only just appeared: that is not "holding still"
+    return seen && spread / sw < this.limit;
   }
 }
 
