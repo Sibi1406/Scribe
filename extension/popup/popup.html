@@ -1,45 +1,85 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>Scribe</title>
 <style>
- body{font:14px system-ui,sans-serif;width:280px;margin:12px}
- h1{font-size:16px;margin:0 0 10px}
- label{display:flex;gap:8px;align-items:center;margin:8px 0}
- input[type=text],select{width:100%;padding:4px;box-sizing:border-box}
- button{width:100%;margin-top:8px;padding:6px}
- .note{color:#555;font-size:12px}
- .main{font-size:15px;font-weight:bold;background:#eef6ee;padding:8px;border-radius:6px}
- #status{background:#f4f4f4;border-radius:6px;padding:6px 8px;font-size:12px;white-space:pre-line;min-height:3em}
- details{margin-top:8px}
+ :root{--orange:#FF8A4C;--ink:#2A1E3B;--peach:#FFF1E8;--cream:#FFFBF7;--muted:#7A6E86;--green:#22B07D}
+ *{box-sizing:border-box}
+ body{font:13.5px/1.4 "Segoe UI",system-ui,sans-serif;width:310px;margin:0;color:var(--ink);background:var(--cream)}
+ header{display:flex;align-items:center;gap:9px;padding:12px 14px;background:var(--peach);border-bottom:2px solid var(--ink)}
+ header b{font-size:18px;font-weight:800;letter-spacing:-.3px;flex:1}
+ header small{color:var(--muted)}
+ main{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+ .card{background:#fff;border:1.5px solid #E9DFD6;border-radius:12px;padding:10px 12px}
+ .row{display:flex;align-items:center;gap:10px}
+ .row .t{flex:1}
+ .row .t b{display:block;font-size:14px}
+ .row .t span{color:var(--muted);font-size:12px}
+ .switch{position:relative;width:42px;height:24px;flex:none}
+ .switch input{opacity:0;width:0;height:0}
+ .switch i{position:absolute;inset:0;background:#d8d0d8;border-radius:24px;transition:.2s;cursor:pointer}
+ .switch i::after{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px #0003}
+ .switch input:checked+i{background:var(--orange)}
+ .switch input:checked+i::after{transform:translateX(18px)}
+ .big{border:2px solid var(--ink);background:var(--peach)}
+ #status{font-size:12px;white-space:pre-line;color:var(--ink);margin-top:8px;padding-top:8px;border-top:1px dashed #E0D4CA}
+ .list{display:flex;flex-direction:column;gap:9px}
+ select{width:100%;padding:6px 8px;border:1.5px solid #E0D4CA;border-radius:8px;background:#fff;font:inherit;color:inherit}
+ input[type=range]{accent-color:var(--orange);width:100%}
+ .lbl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+ .lbl b{color:var(--ink)}
+ button{width:100%;padding:8px;border:1.5px solid var(--ink);border-radius:10px;background:#fff;font:600 13px "Segoe UI",system-ui;color:var(--ink);cursor:pointer}
+ button:hover{background:var(--peach)}
+ .two{display:flex;gap:8px}
+ details summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+ details .list{margin-top:8px}
+ input[type=text]{width:100%;padding:6px 8px;border:1.5px solid #E0D4CA;border-radius:8px;font:inherit}
+ .note{color:var(--muted);font-size:11.5px;margin:0}
 </style></head>
 <body>
- <h1 style="display:flex;align-items:center;gap:8px"><img src="../icons/icon32.png" width="24" height="24" alt="">Scribe</h1>
- <label class="main"><input type="checkbox" id="scribeOn"> Scribe in Meet (camera → captions)</label>
- <div id="status">Off</div>
- <p style="margin:8px 0 2px">Sentences made by:</p>
- <select id="sentenceMode">
-  <option value="ai">Chrome on-device AI (rules if not ready)</option>
-  <option value="rules">Simple rules only</option>
- </select>
- <p style="margin:8px 0 2px">Only use a sign when Scribe is at least <b id="thrVal">50</b>% sure:</p>
- <input type="range" id="threshold" min="20" max="90" step="5" style="width:100%">
- <p class="note">Wrong words? Move it right. Missing words? Move it left.</p>
- <button id="getLog">Download Scribe log (last 100 signs)</button>
- <label><input type="checkbox" id="burnOn"> Show caption on my Meet video</label>
- <label><input type="checkbox" id="voiceOn"> Speak the sentence into my Meet mic</label>
- <select id="voiceMode">
-  <option value="mix">My mic + Scribe voice</option>
-  <option value="only">Scribe voice only (my mic silent)</option>
- </select>
- <p class="note">Keep your Meet mic <b>unmuted</b> for the voice. Open Meet <b>after</b> loading this extension.</p>
- <button id="camera">Allow camera for Scribe</button>
- <button id="sentence">Open sentence AI check</button>
- <button id="live">Open live sign recognition (test window)</button>
- <details><summary>Older test tools</summary>
-  <input type="text" id="caption" maxlength="80" placeholder="Type a caption by hand">
-  <button id="say">Say the saved voice clip in Meet now</button>
-  <button id="voice">Open voice check</button>
-  <button id="landmarks">Open landmark check</button>
-  <button id="tfjs">Open TF.js model check</button>
- </details>
+ <header><img src="../icons/icon32.png" width="26" height="26" alt=""><b>Scribe</b><small id="ver"></small></header>
+ <main>
+  <div class="card big">
+   <div class="row">
+    <div class="t"><b>Scribe in my Meet calls</b><span>Starts when you join a call, stops when you leave</span></div>
+    <label class="switch"><input type="checkbox" id="scribeOn"><i></i></label>
+   </div>
+   <div id="status">Off</div>
+  </div>
+
+  <div class="card list">
+   <div class="row"><div class="t"><b>Caption on my video</b><span>Everyone in the call sees it</span></div>
+    <label class="switch"><input type="checkbox" id="burnOn"><i></i></label></div>
+   <div class="row"><div class="t"><b>Speak the sentence</b><span>Into your Meet mic. Keep the mic unmuted</span></div>
+    <label class="switch"><input type="checkbox" id="voiceOn"><i></i></label></div>
+   <select id="voiceMode">
+    <option value="mix">My mic + Scribe voice</option>
+    <option value="only">Scribe voice only (my mic silent)</option>
+   </select>
+   <select id="sentenceMode">
+    <option value="ai">Sentences by Chrome's on-device AI</option>
+    <option value="rules">Sentences by simple rules</option>
+   </select>
+   <div>
+    <div class="lbl"><span>How sure before using a sign</span><b><span id="thrVal">50</span>%</b></div>
+    <input type="range" id="threshold" min="20" max="90" step="5">
+    <p class="note">Wrong words? Move right. Missing words? Move left.</p>
+   </div>
+  </div>
+
+  <div class="two">
+   <button id="camera">Allow camera</button>
+   <button id="getLog">Download log</button>
+  </div>
+  <details><summary>Checks and test tools</summary>
+   <div class="list">
+    <button id="sentence">Sentence AI check</button>
+    <button id="live">Live sign recognition (test window)</button>
+    <button id="voice">Voice check</button>
+    <input type="text" id="caption" maxlength="80" placeholder="Type a caption by hand">
+    <button id="say">Say the saved voice clip in Meet</button>
+    <button id="landmarks">Landmark check</button>
+    <button id="tfjs">TF.js model check</button>
+   </div>
+  </details>
+ </main>
  <script src="popup.js"></script>
 </body></html>

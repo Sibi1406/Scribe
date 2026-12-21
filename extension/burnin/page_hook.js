@@ -10,6 +10,12 @@
 
   const state = { burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", ready: false };
   const mixes = new Set(); // one entry per microphone track Meet opened through Scribe
+  // Week 6: count the camera/mic tracks Meet is using. >0 = you are in a call (or its preview screen),
+  // 0 = you left; bridge.js starts and stops the Scribe panel from this.
+  const liveTracks = new Set();
+  const callState = () => window.postMessage({ source: "scribe-page", type: "call", live: liveTracks.size }, "*");
+  function trackLive(t) { liveTracks.add(t); callState(); }
+  function trackDone(t) { if (liveTracks.delete(t)) callState(); }
   const log = (...a) => console.log("[Scribe]", ...a);
 
   window.addEventListener("message", (e) => {
@@ -19,6 +25,7 @@
       log("settings", JSON.stringify(e.data.settings));
       for (const m of mixes) m.micGain.gain.value = state.voiceMode === "only" || !m.original.enabled ? 0 : 1;
     }
+    if (e.data.type === "askCall") callState();
     if (e.data.type === "speak") speak(e.data.samples, e.data.rate, e.data.label, e.data.sentAt);
     if (e.data.type === "caption") state.caption = String(e.data.text ?? ""); // used by later weeks
   });
@@ -114,8 +121,9 @@
     log("burn-in active using", useBreakout ? "MediaStreamTrackProcessor" : "canvas.captureStream");
     // When Meet turns the camera off it stops OUR track; also stop the real camera.
     const stop = out.stop.bind(out);
-    out.stop = () => { original.stop(); stop(); };
-    original.addEventListener("ended", () => stop());
+    out.stop = () => { original.stop(); stop(); trackDone(out); };
+    original.addEventListener("ended", () => { stop(); trackDone(out); });
+    trackLive(out);
     // Meet asks the track about itself; answer with the real camera's details.
     out.getSettings = () => original.getSettings();
     out.getCapabilities = () => (original.getCapabilities ? original.getCapabilities() : {});
@@ -139,7 +147,8 @@
     mixes.add(mix);
     const out = dest.stream.getAudioTracks()[0];
     const stop = out.stop.bind(out);
-    const end = () => { mixes.delete(mix); stop(); ctx.close().catch(() => {}); };
+    const end = () => { mixes.delete(mix); stop(); ctx.close().catch(() => {}); trackDone(out); };
+    trackLive(out);
     out.stop = () => { original.stop(); end(); };
     original.addEventListener("ended", end);
     out.getSettings = () => original.getSettings();

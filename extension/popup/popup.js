@@ -3,15 +3,15 @@ const $ = (id) => document.getElementById(id);
 const page = (p) => chrome.runtime.getURL(p);
 
 function showStatus(s, on) {
-  if (!on) return ($("status").textContent = "Off. Tick the box above to start.");
-  if (!s || s.state === "off") return ($("status").textContent = "Open (or reload) your Meet tab. A small Scribe box appears at the bottom left of Meet and starts in a few seconds.");
+  if (!on) return ($("status").textContent = "Off. Switch it on, then join a Meet call.");
+  if (!s || s.state === "off" || Date.now() - (s.at || 0) > 10000) return ($("status").textContent = "Waiting for a Meet call. Join one and the Scribe panel appears on the left.\n(Meet tab opened before switching on? Reload it once.)");
   const age = (Date.now() - (s.at || 0)) / 1000;
   const lines = [];
   if (s.state === "error") {
     lines.push("Problem: " + s.error);
     if (/Permission|NotAllowed/i.test(s.error)) lines.push("Fix: a tab \"Scribe needs your camera\" opens by itself. Click Allow there. Scribe then starts again on its own.");
   } else {
-    lines.push(`State: ${s.state}${age > 5 ? " (no update for " + Math.round(age) + " s)" : ""}   ${s.fps || 0} fps`);
+    lines.push(`● In a call: ${s.state === "signing" ? "signing…" : "ready"} · ${s.fps || 0} fps${age > 5 ? " (no update for " + Math.round(age) + " s)" : ""}`);
     if (s.seen) lines.push(`Camera sees: body ${s.seen.body}%, hands ${s.seen.hand}%, hands above line ${s.seen.raised}%`);
     if (s.lastWord) lines.push("Last sign: " + s.lastWord);
     if (s.words?.length && !s.sentence) lines.push("Words: " + s.words.join(" "));
@@ -55,3 +55,4 @@ $("live").addEventListener("click", () => chrome.windows.create({ url: page("pag
 $("voice").addEventListener("click", () => chrome.tabs.create({ url: page("pages/voice_check.html") }));
 $("landmarks").addEventListener("click", () => chrome.tabs.create({ url: page("pages/landmarks.html") }));
 $("tfjs").addEventListener("click", () => chrome.tabs.create({ url: page("pages/tfjs_check.html") }));
+$("ver").textContent = "v" + chrome.runtime.getManifest().version;

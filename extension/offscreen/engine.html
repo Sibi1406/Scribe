@@ -1,13 +1,42 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Scribe engine</title>
-<style>html,body{margin:0;background:#111;color:#fff;font:12px system-ui,sans-serif;overflow:hidden}
-canvas{display:block;width:100%;height:auto}#info{padding:3px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style></head>
+<html><head><meta charset="utf-8"><title>Scribe</title>
+<link rel="stylesheet" href="panel.css">
+</head>
 <body>
- <!-- Small box Scribe adds to the Meet tab: camera -> MediaPipe -> sign cutter -> model -> words -> sentence -> caption (+ voice).
-      The preview is mirrored like Meet's self view; yellow dots = hands, green dashes = signing line. -->
- <canvas id="view" width="192" height="144"></canvas>
- <div id="info">Starting Scribe…</div>
+ <!-- The Scribe panel that floats over Meet. Only you see it.
+      Inside: camera -> MediaPipe -> sign cutter -> model -> words -> sentence -> caption (+ voice). -->
+ <div class="panel">
+  <header id="bar" title="Drag to move">
+   <img src="../icons/icon32.png" alt="" class="logo">
+   <span class="name">Scribe</span>
+   <span id="dot" class="dot"></span><span id="stateText" class="state">Starting…</span>
+   <button id="miniBtn" class="icon" title="Make small">–</button>
+  </header>
+  <div class="body">
+   <div class="view"><canvas id="view" width="264" height="198"></canvas><span id="fps" class="fps"></span>
+    <div id="hint" class="hint">Loading the sign model…</div></div>
+   <div class="caption">
+    <div id="words" class="words">Sign with your hands above the green line</div>
+    <div id="sentence" class="sentence"></div>
+   </div>
+   <div class="chips">
+    <button class="chip" id="chipCaption" data-key="burnOn">Caption</button>
+    <button class="chip" id="chipVoice" data-key="voiceOn">Voice</button>
+    <button class="chip" id="chipAi" data-key="sentenceMode">AI sentences</button>
+   </div>
+   <label class="sure">How sure before using a sign <b id="thrVal">50%</b>
+    <input type="range" id="thr" min="20" max="90" step="5"></label>
+   <div class="actions">
+    <button id="pauseBtn" class="btn main">Pause</button>
+    <button id="clearBtn" class="btn">Clear</button>
+    <button id="logBtn" class="btn" title="Download the last 100 signs">Log</button>
+   </div>
+  </div>
+ </div>
+ <canvas id="dummy" hidden></canvas>
+ <div id="info" hidden></div>
  <script src="../lib/tfjs/tf.es2017.min.js"></script>
  <script src="../lib/tfjs/tf-backend-wasm.es2017.min.js"></script>
+ <script src="panel.js"></script>
  <script type="module" src="engine.js"></script>
 </body></html>

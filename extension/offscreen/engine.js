@@ -22,7 +22,7 @@ const S = {               // settings (from the popup, chrome.storage)
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
 const log = (...a) => console.log("[Scribe engine]", ...a);
 let landmarker, model, labels, seg, track, running = true;
-let lastWordT = 0, sentenceTimer = null;
+let lastWordT = 0, sentenceTimer = null, paused = false;
 const fpsTimes = [], mpTimes = [];
 
 async function loadSettings() {
@@ -66,6 +66,7 @@ async function start() {
   const stream = await navigator.mediaDevices.getUserMedia({ video: { width: cw, height: ch }, audio: false });
   track = stream.getVideoTracks()[0];
   seg = new Segmenter({ GAP_MS: S.gapMs });
+  setCaption(""); // no old sentence from the last call
   st.state = "waiting";
   publish(true);
   log("running", track.label);
@@ -95,7 +96,35 @@ async function frameLoop() {
 }
 
 const handLog = []; // last ~2 s: [handSeen, handRaised, bodySeen]
-const view = document.getElementById("view"), vctx = view.getContext("2d"), info = document.getElementById("info");
+const $ = (id) => document.getElementById(id);
+const view = $("view"), vctx = view.getContext("2d"), info = $("info");
+function ui() {
+  const state = st.state === "error" ? "error" : paused ? "paused" : st.state === "signing" ? "signing" : st.state === "starting" ? "starting" : "ready";
+  $("dot").className = "dot " + state;
+  $("stateText").textContent = { error: "Problem: " + st.error, paused: "Paused", signing: "Signing…", starting: "Starting…", ready: "Ready" }[state];
+  $("fps").textContent = st.state === "starting" || st.state === "error" ? "" : `${fpsTimes.length} fps`;
+  const seen = st.seen;
+  $("hint").textContent = paused ? "Paused. Click Resume to sign again."
+    : st.state === "starting" ? "Loading the sign model…"
+    : seen && seen.body < 30 ? "Move back so your face and shoulders are in view"
+    : seen && seen.hand > 30 && seen.raised < 10 ? "Raise your hands above the green line"
+    : "";
+  if (st.sentence) { $("words").textContent = st.words.join(" "); $("sentence").textContent = st.sentence; }
+  else if (st.words.length) { $("words").textContent = st.words.join(" ") + " …"; $("sentence").textContent = ""; }
+  if (st.lastWord && st.lastWord.startsWith("?")) $("words").title = "Last unsure guess: " + st.lastWord;
+}
+setInterval(ui, 300);
+$("pauseBtn").onclick = () => {
+  paused = !paused;
+  $("pauseBtn").textContent = paused ? "Resume" : "Pause";
+  $("pauseBtn").classList.toggle("paused", paused);
+  if (paused) { clearTimeout(sentenceTimer); setCaption(""); }
+  ui();
+};
+$("clearBtn").onclick = () => {
+  clearTimeout(sentenceTimer); st.words = []; st.sentence = ""; setCaption("");
+  $("words").textContent = "Sign with your hands above the green line"; $("sentence").textContent = ""; publish(true);
+};
 let lastDraw = 0;
 function drawPreview(src, res, lineY, now) {
   if (now - lastDraw < 100) return; // 10 times a second is enough for a preview
@@ -107,12 +136,12 @@ function drawPreview(src, res, lineY, now) {
   vctx.fillStyle = "#ff0";
   for (const hand of [res.leftHandLandmarks?.[0], res.rightHandLandmarks?.[0]]) for (const p of hand ?? []) vctx.fillRect(p.x * w - 2, p.y * h - 2, 4, 4);
   vctx.restore();
-  info.textContent = `${st.state === "signing" ? "✋ signing…" : "ready"} · ${fpsTimes.length} fps` + (st.lastWord ? ` · ${st.lastWord}` : "");
 }
 
 function onFrame(res, now, src) {
   const { raised, lineY } = handRaised(res, S.line);
   drawPreview(src, res, lineY, now);
+  if (paused) return;
   handLog.push([!!(res.leftHandLandmarks?.length || res.rightHandLandmarks?.length), raised, !!res.poseLandmarks?.length]);
   if (handLog.length > 20) handLog.shift();
   const pct = (i) => Math.round((100 * handLog.filter((h) => h[i]).length) / handLog.length);
@@ -155,7 +184,7 @@ async function classify(segment) {
 
 async function finishSentence() {
   sentenceTimer = null;
-  if (!st.words.length || seg.signing) return;
+  if (!st.words.length || seg.signing || paused) return;
   const { text, by, ms } = await makeSentence(st.words, S.sentenceMode);
   st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;
   log(`sentence (${st.sentenceBy}): ${text}`);
