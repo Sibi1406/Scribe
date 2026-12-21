@@ -5,7 +5,8 @@
 // It talks to the Meet tab only through chrome.storage (caption, voiceClip/voiceSay), like the live page.
 import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bundle.mjs";
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
-import { Segmenter, handRaised } from "../common/segmenter.js";
+import { Segmenter } from "../common/segmenter.js";
+import { raised89, StillTracker, classify89 } from "../common/recognizer.js";
 import { makeSentence } from "../common/sentence.js";
 
 // The engine runs in a small extension frame inside the Meet tab (week 6.1), so it can use chrome.storage.
@@ -95,24 +96,7 @@ async function frameLoop() {
   }
 }
 
-// Are the hands holding still? Wrist positions over the last STILL window, measured in shoulder widths.
-const wristHist = [];
-function handsStill(res, now) {
-  const pose = res.poseLandmarks?.[0];
-  const sw = pose?.[11] && pose?.[12] ? Math.abs(pose[11].x - pose[12].x) || 0.2 : 0.2;
-  const w = [res.leftHandLandmarks?.[0]?.[0], res.rightHandLandmarks?.[0]?.[0]];
-  wristHist.push({ t: now, w });
-  while (wristHist.length && now - wristHist[0].t > 450) wristHist.shift();
-  if (wristHist.length < 3) return false;
-  let spread = 0;
-  for (const k of [0, 1]) {
-    const pts = wristHist.map((h) => h.w[k]).filter(Boolean);
-    if (pts.length < 2) continue;
-    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
-    spread = Math.max(spread, (Math.max(...xs) - Math.min(...xs)) / sw, (Math.max(...ys) - Math.min(...ys)) / sw);
-  }
-  return spread < 0.12; // moved less than about 1/8 of a shoulder width
-}
+const still = new StillTracker();
 
 const handLog = []; // last ~2 s: [handSeen, handRaised, bodySeen]
 const $ = (id) => document.getElementById(id);
@@ -124,6 +108,7 @@ function ui() {
   $("fps").textContent = st.state === "starting" || st.state === "error" ? "" : `${fpsTimes.length} fps`;
   const seen = st.seen;
   $("hint").textContent = paused ? "Paused. Click Resume to sign again."
+    : /^voice/.test(st.error) ? "Voice can't play: " + st.error.replace(/^voice: /, "") : st.error === "camera frames stopped" ? "The camera stopped sending pictures"
     : st.state === "starting" ? "Loading the sign model…"
     : seen && seen.body < 30 ? "Move back so your face and shoulders are in view"
     : seen && seen.hand > 30 && seen.raised < 10 ? "Raise your hands above the green line"
@@ -158,14 +143,19 @@ function drawPreview(src, res, lineY, now) {
 }
 
 function onFrame(res, now, src) {
-  const { raised, lineY } = handRaised(res, S.line);
+  const f = select([resultToFrame(res)])[0]; // the 89 points Scribe uses
+  const { hand, raised, lineY } = raised89(f, S.line);
   drawPreview(src, res, lineY, now);
   if (paused) return;
-  handLog.push([!!(res.leftHandLandmarks?.length || res.rightHandLandmarks?.length), raised, !!res.poseLandmarks?.length]);
+  processFrame(f, now, { hand, raised, body: !!res.poseLandmarks?.length });
+}
+
+function processFrame(f, now, { hand, raised, body }) {
+  handLog.push([hand, raised, body]);
   if (handLog.length > 20) handLog.shift();
   const pct = (i) => Math.round((100 * handLog.filter((h) => h[i]).length) / handLog.length);
   st.seen = { hand: pct(0), raised: pct(1), body: pct(2) };
-  const done = seg.push(resultToFrame(res), raised, now, handsStill(res, now));
+  const done = seg.push(f, raised, now, still.push(f, now));
   const was = st.state;
   st.state = seg.signing ? "signing" : "waiting";
   if (st.state === "signing" && was !== "signing" && sentenceTimer) { clearTimeout(sentenceTimer); sentenceTimer = null; }
@@ -174,28 +164,17 @@ function onFrame(res, now, src) {
 
 // ------------------------------------------------------------------ model
 const engineLog = [];
+const MAX_WORDS = 6; // longer runs make poor sentences and captions
 async function classify(segment) {
   const t0 = performance.now();
-  // A long piece may hold rest + sign: also try its first, middle and last parts and keep the surest guess.
-  const f = segment.frames, n = f.length;
-  const parts = [f];
-  if (n >= 12) { const k = Math.max(8, Math.round(n * 0.6)); parts.push(f.slice(0, k), f.slice(Math.floor((n - k) / 2), Math.floor((n - k) / 2) + k), f.slice(n - k)); }
-  const feats = parts.map((fr) => features89(dominantFlip(select(fr))));
-  const x = tf.tensor(feats.flatMap((a) => Array.from(a)), [parts.length, SEQ_LEN, N_FEATURES]);
-  const y = model.predict(x);
-  const all = await y.data();
-  tf.dispose([x, y]);
-  let pick = 0, bestConf = -1;
-  const C = all.length / parts.length;
-  for (let j = 0; j < parts.length; j++) { const row = all.subarray(j * C, j * C + C); const m = Math.max(...row); if (m > bestConf) { bestConf = m; pick = j; } }
-  const p = all.subarray(pick * C, pick * C + C);
-  segment.part = ["whole", "start", "middle", "end"][pick];
+  const r = await classify89(tf, model, segment.frames);
+  const p = r.probs;
+  segment.part = r.part;
   st.modelMs = Math.round(performance.now() - t0);
-  let best = 0; for (let i = 1; i < p.length; i++) if (p[i] > p[best]) best = i;
-  const word = labels[best], conf = p[best];
+  const word = labels[r.best], conf = r.conf;
   log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${segment.frames.length} frames, ${segment.reason})`);
   // keep the last 100 guesses (with top 3) so the popup can download them as a log
-  const top3 = [...p].map((v, i) => [i, v]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([i, v]) => `${labels[i]} ${(v * 100).toFixed(0)}%`);
+  const top3 = r.top3.map(([i, v]) => `${labels[i]} ${(v * 100).toFixed(0)}%`);
   engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), top3, frames: segment.frames.length, handFrames: segment.handFrames, part: segment.part,
     ms: Math.round((segment.endT ?? 0) - (segment.startT ?? 0)), reason: segment.reason, used: conf >= S.threshold, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
   if (engineLog.length > 100) engineLog.shift();
@@ -208,12 +187,14 @@ async function classify(segment) {
   setCaption(st.words.join(" ").toUpperCase() + " …");
   publish(true);
   clearTimeout(sentenceTimer);
-  sentenceTimer = setTimeout(finishSentence, S.sentencePauseMs); // pause after the last word = sentence done
+  // pause after the last word = sentence done; a long run of words is turned into a sentence straight away
+  sentenceTimer = setTimeout(finishSentence, st.words.length >= MAX_WORDS ? 0 : S.sentencePauseMs);
 }
 
 async function finishSentence() {
   sentenceTimer = null;
-  if (!st.words.length || seg.signing || paused) return;
+  if (!st.words.length || paused) return;
+  if (seg.signing && st.words.length < MAX_WORDS) return;
   const { text, by, ms } = await makeSentence(st.words, S.sentenceMode);
   st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;
   log(`sentence (${st.sentenceBy}): ${text}`);
@@ -230,7 +211,7 @@ async function loadTts() {
   const { FilesetResolver: AF, TextToSpeech } = await import("../lib/mediapipe-audio/audio_bundle.mjs");
   const voiceUrl = localStorage.getItem("scribeVoiceUrl") || "https://huggingface.co/litert-community/phonon-31m-en/resolve/main/phonon_int8.litertlm";
   const res = await (await caches.open("scribe-voice-models")).match(voiceUrl);
-  if (!res) throw new Error("voice model not downloaded yet (open the voice check page once)");
+  if (!res) throw new Error("the voice model is not downloaded yet. Open Scribe menu > Checks > Voice check once");
   const files = await AF.forAudioTasks(chrome.runtime.getURL("lib/mediapipe-audio/wasm"));
   tts = await TextToSpeech.createFromOptions(files, { baseOptions: { modelAssetBuffer: new Uint8Array(await res.arrayBuffer()), delegate: "CPU" } });
   await tts.synthesize("ok"); // warm-up: the first real sentence starts faster
@@ -239,6 +220,7 @@ async function loadTts() {
 async function speak(text) {
   try {
     if (!tts) { ttsLoading ??= loadTts(); await ttsLoading; }
+    if (!tts) throw new Error("the voice model is not downloaded yet. Open Scribe menu > Checks > Voice check once");
     const t0 = performance.now();
     const r = await tts.synthesize(text);
     const b = new Uint8Array(r.samples.buffer, r.samples.byteOffset, r.samples.byteLength);
@@ -249,6 +231,7 @@ async function speak(text) {
     publish(true);
   } catch (e) { st.error = "voice: " + e.message; ttsLoading = null; publish(true); }
 }
+store.onChanged.addListener((c) => { if (c.voiceOn && !c.voiceOn.newValue && /^voice/.test(st.error)) st.error = ""; });
 store.onChanged.addListener((c) => { if (c.voiceOn?.newValue && !tts) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); });
 
 setInterval(() => { if (st.state !== "starting" && st.state !== "error" && fpsTimes.length && performance.now() - fpsTimes[fpsTimes.length - 1] > 3000) {
@@ -261,4 +244,8 @@ start().then(() => { if (S.voiceOn) ttsLoading ??= loadTts().catch((e) => { st.e
   .catch((e) => { st.state = "error"; st.error = e.message; publish(true); log("start failed", e); });
 
 // for automated tests only
-globalThis.__scribeEngine = { st, classifyFrames: (frames) => classify({ frames, reason: "test" }), finishSentence };
+globalThis.__scribeEngine = {
+  st, finishSentence, S,
+  classifyFrames: (frames) => classify({ frames: frames[0]?.length === 543 ? select(frames) : frames, reason: "test" }),
+  feed: (f89, t) => { const r = raised89(f89, S.line); processFrame(f89, t, { ...r, body: true }); },
+};

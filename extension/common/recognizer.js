@@ -1,0 +1,62 @@
+// Shared live-recognition helpers (used by the Meet engine and by the replay test page).
+// All work on 89-point frames (the points Scribe keeps, see preprocess.js KEEP).
+import { dominantFlip, features89, SEQ_LEN, N_FEATURES, P_LSH, P_RSH } from "./preprocess.js";
+
+export const LH_WRIST = 40, RH_WRIST = 68; // wrist positions inside the 89 points
+const ok = (p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+
+/** Is a hand seen / above the "signing line" (shoulders + line x shoulder width)? */
+export function raised89(f, line = 0.9) {
+  const hands = [f[LH_WRIST], f[RH_WRIST]].filter(ok);
+  const ls = f[P_LSH], rs = f[P_RSH];
+  if (!ok(ls) || !ok(rs)) return { hand: hands.length > 0, raised: hands.length > 0, lineY: null };
+  const lineY = (ls[1] + rs[1]) / 2 + line * Math.abs(ls[0] - rs[0]);
+  return { hand: hands.length > 0, raised: hands.some((h) => h[1] < lineY), lineY };
+}
+
+/** Are the hands holding still? Wrist spread over the last windowMs, in shoulder widths. */
+export class StillTracker {
+  constructor(windowMs = 450, limit = 0.12) { this.windowMs = windowMs; this.limit = limit; this.hist = []; }
+  push(f, t) {
+    const ls = f[P_LSH], rs = f[P_RSH];
+    const sw = ok(ls) && ok(rs) ? Math.abs(ls[0] - rs[0]) || 0.2 : 0.2;
+    this.hist.push({ t, w: [f[LH_WRIST], f[RH_WRIST]], sw });
+    while (this.hist.length && t - this.hist[0].t > this.windowMs) this.hist.shift();
+    if (this.hist.length < 3) return false;
+    let spread = 0;
+    for (const k of [0, 1]) {
+      const pts = this.hist.map((h) => h.w[k]).filter(ok);
+      if (pts.length < 2) continue;
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      spread = Math.max(spread, Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    }
+    return spread / sw < this.limit;
+  }
+}
+
+/** Classify one cut-out sign. Long pieces: also try start / middle / end parts and keep the surest.
+ *  Returns {best, conf, probs, part, top3: [[index, p], ...]} */
+export async function classify89(tf, model, frames, { windows = true } = {}) {
+  const n = frames.length, parts = [frames], names = ["whole"];
+  if (windows && n >= 12) {
+    const k = Math.max(8, Math.round(n * 0.6)), m = Math.floor((n - k) / 2);
+    parts.push(frames.slice(0, k), frames.slice(m, m + k), frames.slice(n - k));
+    names.push("start", "middle", "end");
+  }
+  const feats = parts.map((fr) => features89(dominantFlip(fr)));
+  const flat = new Float32Array(parts.length * SEQ_LEN * N_FEATURES);
+  feats.forEach((a, j) => flat.set(a, j * SEQ_LEN * N_FEATURES));
+  const x = tf.tensor(flat, [parts.length, SEQ_LEN, N_FEATURES]);
+  const y = model.predict(x);
+  const all = await y.data();
+  tf.dispose([x, y]);
+  const C = all.length / parts.length;
+  let pick = 0, bestConf = -1;
+  for (let j = 0; j < parts.length; j++) {
+    let m = 0; for (let i = 0; i < C; i++) if (all[j * C + i] > m) m = all[j * C + i];
+    if (m > bestConf) { bestConf = m; pick = j; }
+  }
+  const probs = all.slice(pick * C, pick * C + C);
+  const order = [...probs.keys()].sort((a, b) => probs[b] - probs[a]);
+  return { best: order[0], conf: probs[order[0]], probs, part: names[pick], top3: order.slice(0, 3).map((i) => [i, probs[i]]) };
+}

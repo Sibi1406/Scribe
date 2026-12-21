@@ -36,6 +36,9 @@ window.addEventListener("message", (e) => {
 // (A hidden background page was slowed down by Chrome until it froze; a visible tab is not.)
 const PANEL = { w: 288, h: 468, miniW: 66, miniH: 52 };
 let box = null, inCall = false, leaveTimer = null, pos = null, mini = false;
+// Only one Meet tab may use Scribe at a time (one camera reader, one caption). The newest call wins.
+const TAB_ID = Math.random().toString(36).slice(2);
+let owner = null;
 
 function place() {
   if (!box) return;
@@ -48,9 +51,11 @@ function place() {
     borderRadius: mini ? "26px 0 0 26px" : "16px" });
 }
 
-function syncEngine({ scribeOn, camera, delegate, panelPos, panelMini }) {
+function syncEngine({ scribeOn, camera, delegate, panelPos, panelMini, engineOwner }) {
   if (window !== window.top) return;
-  if (!scribeOn || !inCall) {
+  owner = engineOwner;
+  if (scribeOn && inCall && !owner) { chrome.storage.local.set({ engineOwner: TAB_ID }); return; } // claim, then sync again
+  if (!scribeOn || !inCall || owner !== TAB_ID) {
     if (box) chrome.storage.local.set({ engineStatus: { state: "off", at: Date.now() } });
     box?.remove(); box = null; return;
   }
@@ -70,10 +75,13 @@ function syncEngine({ scribeOn, camera, delegate, panelPos, panelMini }) {
   place();
 }
 const ENGINE_KEYS = { scribeOn: false, camera: "640x480", delegate: "CPU" };
-const startEngine = () => chrome.storage.local.get({ ...ENGINE_KEYS, panelPos: null, panelMini: false }, syncEngine);
+const startEngine = () => chrome.storage.local.get({ ...ENGINE_KEYS, panelPos: null, panelMini: false, engineOwner: null }, syncEngine);
+function release() { if (owner === TAB_ID) chrome.storage.local.set({ engineOwner: null }); }
+addEventListener("pagehide", release);
 chrome.storage.onChanged.addListener((c) => {
   if (c.cameraOk && box) { box.remove(); box = null; } // camera was just allowed: start again
-  if (c.cameraOk || Object.keys(c).some((k) => k in ENGINE_KEYS)) startEngine();
+  if (c.scribeOn?.newValue && inCall) chrome.storage.local.set({ engineOwner: TAB_ID }); // switched on mid-call
+  if (c.cameraOk || "engineOwner" in c || Object.keys(c).some((k) => k in ENGINE_KEYS)) startEngine();
 });
 addEventListener("resize", place);
 
@@ -81,9 +89,12 @@ window.addEventListener("message", (e) => {
   // call started / ended (from page_hook.js)
   if (e.source === window && e.data?.source === "scribe-page" && e.data.type === "call") {
     clearTimeout(leaveTimer);
-    if (e.data.live > 0) { if (!inCall) { inCall = true; startEngine(); } }
+    if (e.data.live > 0) {
+      // a newly joined call takes Scribe over from any other Meet tab
+      if (!inCall) { inCall = true; chrome.storage.local.set({ engineOwner: TAB_ID }); }
+    }
     // wait a moment: Meet briefly stops the camera when you switch cameras
-    else leaveTimer = setTimeout(() => { inCall = false; startEngine(); }, 3000);
+    else leaveTimer = setTimeout(() => { inCall = false; release(); startEngine(); }, 3000);
   }
   // the panel asks to be moved or minimised
   if (box && e.source === box.contentWindow && e.data?.scribePanel) {

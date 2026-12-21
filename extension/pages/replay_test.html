@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Scribe - replay test</title>
+<style>body{font:14px system-ui,sans-serif;max-width:1000px;margin:20px auto;padding:0 12px}
+pre{background:#f4f4f4;padding:10px;border-radius:6px;white-space:pre-wrap}</style></head>
+<body>
+ <h1>Scribe replay test</h1>
+ <p>Plays real test signs (scribe_test_pack.json.gz from Kaggle) into the live recogniser as if a person was signing
+    in front of the camera, at different camera speeds, and counts what goes right and wrong.</p>
+ <p><input type="file" id="file" accept=".gz,.json"> <button id="run">Run all tests</button></p>
+ <pre id="out">Choose the test pack file.</pre>
+ <script src="../lib/tfjs/tf.es2017.min.js"></script>
+ <script src="../lib/tfjs/tf-backend-wasm.es2017.min.js"></script>
+ <script type="module" src="replay_test.js"></script>
+</body></html>
