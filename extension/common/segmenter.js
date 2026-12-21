@@ -5,6 +5,9 @@
 //  - It ENDS when no hand has been seen for GAP_MS (the hands went down or out of view),
 //    or when it has lasted MAX_MS (so a person who never lowers the hands still gets captions).
 //  - A segment with fewer than MIN_HAND_FRAMES hand frames is ignored (a hand passing by).
+//  - Week 6.2 (optional "still" input): a sign also ENDS when the hands stop moving for STILL_MS
+//    (after at least MIN_SIGN_MS), and hands that are up but not moving do not start a sign.
+//    So you don't have to drop your hands to your lap after every sign.
 // The Kaggle clips also have frames with no hand, so short drop-outs inside a sign are kept.
 
 export const SEG_DEFAULTS = {
@@ -13,6 +16,8 @@ export const SEG_DEFAULTS = {
   MAX_MS: 3000,        // longest single sign
   MIN_HAND_FRAMES: 3,  // shorter = ignored
   PRE_ROLL: 2,         // frames kept from just before the start
+  STILL_MS: 450,       // hands not moving this long = sign finished (only if "still" is given)
+  MIN_SIGN_MS: 600,    // ... but only after the sign has lasted this long
 };
 
 export class Segmenter {
@@ -30,18 +35,20 @@ export class Segmenter {
     this.startT = 0;
     this.lastHandT = 0;
     this.lastHandIdx = -1;  // index in this.frames of the last frame with a hand
+    this.stillSince = null; // time the hands stopped moving (inside a sign)
   }
 
   get signing() { return this.state === "signing"; }
 
   /** Add one frame. frame = any object (kept as is); hand = true if a hand is seen; t = time in ms.
    *  Returns a finished segment {frames, startT, endT, handFrames, reason} or null. */
-  push(frame, hand, t) {
+  push(frame, hand, t, still = undefined) {
     const o = this.o;
     if (this.state === "idle") {
       this.pre.push(frame);
       if (this.pre.length > o.PRE_ROLL + o.START_FRAMES) this.pre.shift();
-      this.handRun = hand ? this.handRun + 1 : 0;
+      const starts = hand && still !== true; // resting (not moving) hands don't start a sign
+      this.handRun = starts ? this.handRun + 1 : 0;
       if (this.handRun >= o.START_FRAMES) {
         this.state = "signing";
         this.frames = this.pre.slice();
@@ -57,6 +64,10 @@ export class Segmenter {
     this.frames.push(frame);
     if (hand) { this.handFrames++; this.lastHandT = t; this.lastHandIdx = this.frames.length - 1; }
     if (t - this.lastHandT >= o.GAP_MS) return this._finish(t, "hands down");
+    if (still === true && hand) {
+      this.stillSince ??= t;
+      if (t - this.stillSince >= o.STILL_MS && t - this.startT >= o.MIN_SIGN_MS) return this._finish(t, "hands still");
+    } else this.stillSince = null;
     if (t - this.startT >= o.MAX_MS) return this._finish(t, "max length");
     return null;
   }
