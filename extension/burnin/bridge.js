@@ -34,16 +34,18 @@ window.addEventListener("message", (e) => {
 // ---- week 6: the Scribe panel (engine + controls) floats over Meet while you are in a call.
 // It starts when Meet opens your camera/mic and goes away by itself when you leave the call.
 // (A hidden background page was slowed down by Chrome until it froze; a visible tab is not.)
-const PANEL = { w: 288, h: 468, miniW: 210, miniH: 46 };
+const PANEL = { w: 288, h: 468, miniW: 66, miniH: 52 };
 let box = null, inCall = false, leaveTimer = null, pos = null, mini = false;
 
 function place() {
   if (!box) return;
   const w = mini ? PANEL.miniW : PANEL.w, h = mini ? PANEL.miniH : Math.min(PANEL.h, innerHeight - 24);
   pos ??= { x: 16, y: innerHeight - h - 96 };
-  pos.x = Math.max(4, Math.min(pos.x, innerWidth - w - 4));
+  // small = a round button stuck to the right edge of the window (only up/down can change)
+  const x = mini ? innerWidth - w : Math.max(4, Math.min(pos.x, innerWidth - w - 4));
   pos.y = Math.max(4, Math.min(pos.y, innerHeight - h - 4));
-  Object.assign(box.style, { left: pos.x + "px", top: pos.y + "px", width: w + "px", height: h + "px" });
+  Object.assign(box.style, { left: x + "px", top: pos.y + "px", width: w + "px", height: h + "px",
+    borderRadius: mini ? "26px 0 0 26px" : "16px" });
 }
 
 function syncEngine({ scribeOn, camera, delegate, panelPos, panelMini }) {
@@ -86,9 +88,37 @@ window.addEventListener("message", (e) => {
   // the panel asks to be moved or minimised
   if (box && e.source === box.contentWindow && e.data?.scribePanel) {
     const m = e.data.scribePanel;
-    if (m === "drag") { pos.x += e.data.dx; pos.y += e.data.dy; place(); }
-    if (m === "dragEnd") chrome.storage.local.set({ panelPos: pos });
-    if (m === "mini") { mini = !!e.data.on; place(); chrome.storage.local.set({ panelMini: mini }); }
+    if (m === "dragStart") startOverlay(e.data.gx, e.data.gy);
+    if (m === "drag") { if (!mini) pos.x += e.data.dx; pos.y += e.data.dy; place(); }
+    if (m === "dragEnd") { endOverlay(); chrome.storage.local.set({ panelPos: pos }); }
+    if (m === "mini") {
+      mini = !!e.data.on;
+      // opening from the edge button: put the panel next to it
+      if (!mini && e.data.fromEdge) pos.x = innerWidth - PANEL.w - 16;
+      place(); chrome.storage.local.set({ panelMini: mini, panelPos: pos });
+    }
   }
 });
 window.postMessage({ source: "scribe-ext", type: "askCall" }, "*");
+
+// While dragging, a see-through cover over the page catches the mouse when it leaves the panel,
+// so the panel keeps following it.
+let cover = null;
+function startOverlay(gx, gy) {
+  endOverlay();
+  let moved = 0;
+  cover = document.createElement("div");
+  Object.assign(cover.style, { position: "fixed", inset: "0", zIndex: 2147483647, cursor: "grabbing", background: "transparent" });
+  cover.addEventListener("pointermove", (ev) => {
+    const r = box.getBoundingClientRect();
+    const dx = ev.clientX - (r.left + gx), dy = ev.clientY - (r.top + gy);
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (!mini) pos.x += dx; pos.y += dy; place();
+  });
+  cover.addEventListener("pointerup", () => {
+    endOverlay(); chrome.storage.local.set({ panelPos: pos });
+    if (moved < 4 && mini) box?.contentWindow.postMessage({ scribeOpen: true }, "*");
+  });
+  (document.body || document.documentElement).appendChild(cover);
+}
+function endOverlay() { cover?.remove(); cover = null; }

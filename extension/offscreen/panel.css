@@ -35,6 +35,10 @@ input[type=range]{accent-color:var(--orange);width:100%}
 .btn:hover{background:var(--peach)}
 .btn.main{background:var(--ink);color:#fff}
 .btn.main.paused{background:var(--orange);border-color:var(--orange)}
-body.mini .body{display:none}
-body.mini .panel{border-radius:23px}
-body.mini header{border-bottom:0;height:100%}
+/* small: a dark round button stuck to the right edge of Meet */
+body.mini .body,body.mini .name,body.mini .state,body.mini #miniBtn{display:none}
+body.mini .panel{border:0;border-radius:26px 0 0 26px;background:#3b3344}
+body.mini header{border-bottom:0;height:100%;background:#3b3344;padding:0 0 0 9px;cursor:pointer;position:relative}
+body.mini header:hover{background:#4a4156}
+body.mini .logo{width:36px;height:36px;padding:6px;background:#fff;border-radius:50%;box-shadow:0 0 0 3px #FF8A4C55}
+body.mini .dot{position:absolute;left:38px;top:9px;margin:0;width:10px;height:10px;border:2px solid #3b3344;box-sizing:content-box}
