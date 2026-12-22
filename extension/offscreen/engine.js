@@ -7,7 +7,7 @@ import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bun
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
 import { raised89, StillTracker, classify89 } from "../common/recognizer.js";
-import { makeSentence } from "../common/sentence.js";
+import { makeSentence, aiStatus, aiStart } from "../common/sentence.js";
 
 // The engine runs in a small extension frame inside the Meet tab (week 6.1), so it can use chrome.storage.
 const store = {
@@ -204,7 +204,7 @@ async function finishSentence() {
   const { text, by, ms, ai } = await makeSentence(st.words, S.sentenceMode, aiHelper);
   st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;
   log(`sentence (${st.sentenceBy}, AI: ${ai}): ${text}`);
-  engineLog.push({ at: new Date().toISOString(), sentence: text, from: [...st.words], by: st.sentenceBy, ai });
+  engineLog.push({ at: new Date().toISOString(), sentence: text, from: [...st.words], by: st.sentenceBy, ai, voice: S.voiceOn ? "on" : "off" });
   store.set({ engineLog });
   setCaption(text);
   publish(true);
@@ -234,8 +234,13 @@ async function speak(text) {
     await store.set({ voiceClip: { b64: btoa(s), rate: r.sampleRateHz, label: text } });
     await store.set({ voiceSay: Date.now() });
     st.voiceMs = Math.round(performance.now() - t0);
+    engineLog.push({ at: new Date().toISOString(), voice: `sent to Meet (${(r.samples.length / r.sampleRateHz).toFixed(1)} s of speech, made in ${st.voiceMs} ms)` });
+    store.set({ engineLog });
     publish(true);
-  } catch (e) { st.error = "voice: " + e.message; ttsLoading = null; publish(true); }
+  } catch (e) {
+    st.error = "voice: " + e.message; ttsLoading = null; publish(true);
+    engineLog.push({ at: new Date().toISOString(), voice: "problem: " + e.message }); store.set({ engineLog });
+  }
 }
 store.onChanged.addListener((c) => { if (c.voiceOn && !c.voiceOn.newValue && /^voice/.test(st.error)) st.error = ""; });
 store.onChanged.addListener((c) => { if (c.voiceOn?.newValue && !tts) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); });
@@ -246,7 +251,10 @@ setInterval(() => { if (st.state !== "starting" && st.state !== "error" && fpsTi
   if (S.delegate === "GPU") { log("frames stopped on GPU, switching to CPU"); store.set({ delegate: "CPU" }); }
 } }, 2000);
 
-start().then(() => { if (S.voiceOn) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); })
+// Warm up the built-in AI while you get ready: the first sentence took ~30 s on Sibi's laptop (model loading).
+const warmAi = () => S.sentenceMode === "ai" && aiStatus().then((a) => a === "available" && aiStart())
+  .then(() => log("AI ready")).catch((e) => log("AI warm-up failed", e?.message));
+start().then(() => { warmAi(); if (S.voiceOn) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); })
   .catch((e) => { st.state = "error"; st.error = e.message; publish(true); log("start failed", e); });
 
 // for automated tests only
