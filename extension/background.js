@@ -12,3 +12,23 @@ chrome.storage.onChanged.addListener((c) => {
     });
   }
 });
+
+// Built-in AI helper: the Meet box asks here when Meet doesn't let it use Chrome's built-in AI.
+// A hidden Scribe page (offscreen document) makes the sentence instead.
+let helperReady = null;
+async function openHelper() {
+  if (await chrome.offscreen.hasDocument?.()) return;
+  await chrome.offscreen.createDocument({ url: "pages/ai_helper.html", reasons: ["WORKERS"],
+    justification: "Makes caption sentences with Chrome's built-in AI when the Meet page doesn't allow it" });
+}
+chrome.runtime.onMessage.addListener((m, _sender, reply) => {
+  if (m?.to !== "bg" || m.type !== "aiSentence") return;
+  (async () => {
+    try {
+      helperReady ??= openHelper().finally(() => { helperReady = null; });
+      await helperReady;
+      reply(await chrome.runtime.sendMessage({ to: "ai", glosses: m.glosses }));
+    } catch (e) { reply({ error: String(e?.message || e) }); }
+  })();
+  return true; // answer comes later
+});

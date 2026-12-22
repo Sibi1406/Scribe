@@ -67,7 +67,7 @@ function syncEngine({ scribeOn, camera, delegate, panelPos, panelMini, engineOwn
   box = document.createElement("iframe");
   box.dataset.src = src;
   box.src = src;
-  box.allow = "camera";
+  box.allow = "camera; language-model"; // language-model = Chrome built-in AI (a frame needs it allowed)
   box.title = "Scribe";
   Object.assign(box.style, { position: "fixed", border: "0", borderRadius: "16px", zIndex: 2147483647,
     background: "transparent", colorScheme: "normal", boxShadow: "0 12px 32px rgba(20,12,40,.35)" });

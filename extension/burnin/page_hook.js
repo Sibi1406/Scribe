@@ -34,7 +34,7 @@
   // ---- drawing -------------------------------------------------------------
   // Splits the caption into at most 2 lines that fit the video width; shrinks the font if needed.
   function layoutCaption(ctx, text, w, h) {
-    let size = Math.round(h * 0.08);
+    let size = Math.round(h * 0.06); // 0.6.13: a bit smaller (was 0.08)
     const maxW = w * 0.9;
     for (let tries = 0; tries < 6; tries++) {
       ctx.font = `bold ${size}px Arial, sans-serif`;
@@ -52,15 +52,15 @@
     }
   }
 
-  function drawCaption(ctx, w, h) {
+  function drawCaption(ctx, w, h, solid = false) {
     const text = String(state.caption || "").trim();
     if (!state.burnOn || !text) return;
     const { lines, size } = layoutCaption(ctx, text, w, h);
     const pad = Math.round(size * 0.4), gap = Math.round(size * 0.25);
     const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
     const bw = tw + pad * 2, bh = lines.length * size + (lines.length - 1) * gap + pad * 2;
-    const x = (w - bw) / 2, y = h - bh - Math.round(h * 0.05);
-    ctx.fillStyle = "rgba(0,0,0,0.65)";
+    const x = (w - bw) / 2, y = h - bh - Math.round(h * 0.08); // a bit higher, so cropped video tiles still show it
+    ctx.fillStyle = solid ? "rgb(24,24,24)" : "rgba(0,0,0,0.65)"; // solid = self-view cover hides the mirrored text under it
     ctx.fillRect(x, y, bw, bh);
     ctx.fillStyle = "#fff";
     ctx.textBaseline = "top";
@@ -124,6 +124,9 @@
     out.stop = () => { original.stop(); stop(); trackDone(out); };
     original.addEventListener("ended", () => { stop(); trackDone(out); });
     trackLive(out);
+    selfTracks.add(out);
+    const clone = out.clone.bind(out); // Meet may show a copy of the track in your self-view
+    out.clone = () => { const c = clone(); selfTracks.add(c); return c; };
     // Meet asks the track about itself; answer with the real camera's details.
     out.getSettings = () => original.getSettings();
     out.getCapabilities = () => (original.getCapabilities ? original.getCapabilities() : {});
@@ -132,6 +135,60 @@
     Object.defineProperty(out, "label", { get: () => original.label });
     return out;
   }
+
+  // ---- self-view fix --------------------------------------------------------
+  // Meet shows YOUR video mirrored (like a mirror), so the caption burned into it reads backwards for you.
+  // Others get the normal video and read it fine. So on your screen only, Scribe lays the same caption
+  // box, the right way round, exactly over the mirrored one. Nothing changes in what others see.
+  const selfTracks = new Set();
+  const covers = new Map(); // video element -> {wrap, canvas}
+  const mirrored = (el) => {
+    let flip = false;
+    for (let e = el, i = 0; e && i < 4; e = e.parentElement, i++) {
+      const t = getComputedStyle(e).transform;
+      const m = t && t !== "none" && t.match(/matrix(3d)?\(([^,]+)/);
+      if (m && parseFloat(m[2]) < 0) flip = !flip;
+    }
+    return flip;
+  };
+  function contentRect(v) { // where the picture is drawn inside the <video> (object-fit cover / contain)
+    const r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight;
+    const fit = getComputedStyle(v).objectFit;
+    const k = fit === "cover" ? Math.max(r.width / vw, r.height / vh) : fit === "fill" ? null : Math.min(r.width / vw, r.height / vh);
+    if (!k) return { r, x: 0, y: 0, w: r.width, h: r.height };
+    const w = vw * k, h = vh * k;
+    return { r, x: (r.width - w) / 2, y: (r.height - h) / 2, w, h };
+  }
+  function fixSelfView() {
+    const seen = new Set();
+    for (const v of document.querySelectorAll("video")) {
+      const mine = v.srcObject?.getVideoTracks?.().some((t) => selfTracks.has(t));
+      if (!mine || !v.videoWidth || !mirrored(v) || !state.burnOn || !String(state.caption || "").trim()) continue;
+      const box = v.getBoundingClientRect();
+      if (box.width < 40 || box.height < 30) continue;
+      seen.add(v);
+      let c = covers.get(v);
+      if (!c) {
+        const wrap = document.createElement("div"), canvas = document.createElement("canvas");
+        Object.assign(wrap.style, { position: "fixed", overflow: "hidden", pointerEvents: "none", zIndex: 2147483000 });
+        Object.assign(canvas.style, { position: "absolute" });
+        wrap.appendChild(canvas); document.documentElement.appendChild(wrap);
+        covers.set(v, (c = { wrap, canvas, key: "" }));
+      }
+      const { r, x, y, w, h } = contentRect(v), dpr = window.devicePixelRatio || 1;
+      Object.assign(c.wrap.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+      const key = [r.left, r.top, r.width, r.height, state.caption, dpr].join("|");
+      if (key === c.key) continue;
+      c.key = key;
+      Object.assign(c.canvas.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+      c.canvas.width = Math.round(w * dpr); c.canvas.height = Math.round(h * dpr);
+      const ctx = c.canvas.getContext("2d");
+      ctx.setTransform(c.canvas.width / v.videoWidth, 0, 0, c.canvas.height / v.videoHeight, 0, 0);
+      drawCaption(ctx, v.videoWidth, v.videoHeight, true); // same box and text as the burned one, not mirrored
+    }
+    for (const [v, c] of covers) if (!seen.has(v)) { c.wrap.remove(); covers.delete(v); }
+  }
+  setInterval(fixSelfView, 100);
 
   // ---- voice ---------------------------------------------------------------
   // mic -> micGain --\

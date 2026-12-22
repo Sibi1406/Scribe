@@ -18,6 +18,8 @@ export const SEG_DEFAULTS = {
   PRE_ROLL: 2,         // frames kept from just before the start
   STILL_MS: 450,       // hands not moving this long = sign finished (only if "still" is given)
   MIN_SIGN_MS: 600,    // ... but only after the sign has lasted this long
+  MIN_MOVE_FRAMES: 2,  // right after a sign ended with still hands: a new piece needs this many moving frames
+  AFTER_HOLD_MS: 1000, // ... if it starts within this time (1 moving frame = the hand relaxing, ignored)
 };
 
 export class Segmenter {
@@ -36,6 +38,7 @@ export class Segmenter {
     this.lastHandT = 0;
     this.lastHandIdx = -1;  // index in this.frames of the last frame with a hand
     this.lastMoveIdx = -1;  // index in this.frames of the last frame where a hand was moving
+    this.moveFrames = 0;    // frames inside the current sign where a hand was moving
     this.stillSince = null; // time the hands stopped moving (inside a sign)
   }
 
@@ -59,13 +62,15 @@ export class Segmenter {
         this.lastHandT = t;
         this.lastHandIdx = this.frames.length - 1;
         this.lastMoveIdx = this.lastHandIdx;
+        this.moveFrames = 1;
+        this.afterHold = t - (this.lastStillEndT ?? -1e9) < o.AFTER_HOLD_MS;
       }
       return null;
     }
     // signing
     this.frames.push(frame);
     if (hand) { this.handFrames++; this.lastHandT = t; this.lastHandIdx = this.frames.length - 1; }
-    if (hand && still !== true) this.lastMoveIdx = this.frames.length - 1;
+    if (hand && still !== true) { this.lastMoveIdx = this.frames.length - 1; this.moveFrames++; }
     if (t - this.lastHandT >= o.GAP_MS) return this._finish(t, "hands down");
     if (still === true && hand) {
       this.stillSince ??= t;
@@ -84,9 +89,11 @@ export class Segmenter {
     const end = reason === "hands still" ? Math.min(this.lastHandIdx, this.lastMoveIdx) : this.lastHandIdx;
     const frames = this.frames.slice(0, end + 2);
     const seg = { frames, startT: this.startT, endT: t, handFrames: this.handFrames, reason };
-    const tooShort = this.handFrames < this.o.MIN_HAND_FRAMES;
+    const twitch = this.afterHold && this.moveFrames < this.o.MIN_MOVE_FRAMES;
+    const tooShort = this.handFrames < this.o.MIN_HAND_FRAMES || twitch;
     const stillSigning = reason === "max length";
     this.reset();
+    if (reason === "hands still") this.lastStillEndT = t;
     if (stillSigning) { this.handRun = this.o.START_FRAMES - 1; } // hands are still up: restart quickly
     if (tooShort && this.onDrop) this.onDrop(seg);
     return tooShort ? null : seg;

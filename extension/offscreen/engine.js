@@ -194,14 +194,17 @@ async function classify(segment) {
   sentenceTimer = setTimeout(finishSentence, st.words.length >= MAX_WORDS ? 0 : S.sentencePauseMs);
 }
 
+// If Meet doesn't let this box use Chrome's built-in AI, the background opens a hidden Scribe page that can.
+const aiHelper = (glosses) => chrome.runtime.sendMessage({ to: "bg", type: "aiSentence", glosses });
+
 async function finishSentence() {
   sentenceTimer = null;
   if (!st.words.length || paused) return;
   if (seg.signing && st.words.length < MAX_WORDS) return;
-  const { text, by, ms } = await makeSentence(st.words, S.sentenceMode);
+  const { text, by, ms, ai } = await makeSentence(st.words, S.sentenceMode, aiHelper);
   st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;
-  log(`sentence (${st.sentenceBy}): ${text}`);
-  engineLog.push({ at: new Date().toISOString(), sentence: text, from: [...st.words], by: st.sentenceBy });
+  log(`sentence (${st.sentenceBy}, AI: ${ai}): ${text}`);
+  engineLog.push({ at: new Date().toISOString(), sentence: text, from: [...st.words], by: st.sentenceBy, ai });
   store.set({ engineLog });
   setCaption(text);
   publish(true);

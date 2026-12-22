@@ -67,19 +67,30 @@ export async function aiStart(onProgress) {
   return session;
 }
 
-/** Best sentence for these glosses. mode = "ai" | "rules". Returns {text, by, ms}. */
-export async function makeSentence(glosses, mode = "ai") {
+/** Best sentence for these glosses. mode = "ai" | "rules".
+ *  helper(glosses) = optional backup that asks the AI somewhere else (used when this page can't use it).
+ *  Returns {text, by, ms, ai} (ai = why the AI was or wasn't used, for the log). */
+export async function makeSentence(glosses, mode = "ai", helper = null) {
   const t0 = performance.now();
+  let ai = "off";
   if (mode === "ai") {
     try {
-      if (!session && (await aiStatus()) === "available") await aiStart();
+      ai = session ? "available" : await aiStatus();
+      if (!session && ai === "available") await aiStart();
       if (session) {
         const s = await session.clone(); // fresh copy with the examples, so sentences don't leak into each other
         let text = (await s.prompt(glosses.join(" "))).trim().split("\n")[0].replace(/^["']|["']$/g, "");
         s.destroy?.();
-        if (text && text.split(/\s+/).length <= 25) return { text, by: "on-device AI", ms: performance.now() - t0 };
+        if (text && text.split(/\s+/).length <= 25) return { text, by: "on-device AI", ms: performance.now() - t0, ai };
       }
-    } catch (e) { console.warn("[Scribe] AI sentence failed, using rules", e); }
+    } catch (e) { ai = "error: " + (e?.message || e); console.warn("[Scribe] AI sentence failed", e); }
+    if (helper) {
+      try {
+        const r = await helper(glosses);
+        if (r?.text && r.by === "on-device AI") return { text: r.text, by: "on-device AI (helper page)", ms: performance.now() - t0, ai: `${ai} here, helper ${r.ai}` };
+        ai = `${ai} here, helper ${r?.ai ?? r?.error ?? "no answer"}`;
+      } catch (e) { ai = `${ai} here, helper failed: ${e?.message || e}`; }
+    }
   }
-  return { text: ruleSentence(glosses), by: "rules", ms: performance.now() - t0 };
+  return { text: ruleSentence(glosses), by: "rules", ms: performance.now() - t0, ai };
 }
