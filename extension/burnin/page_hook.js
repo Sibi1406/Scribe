@@ -234,10 +234,12 @@
     return out;
   }
 
+  // tells Scribe (panel log) what happened to each spoken sentence
+  const report = (text) => { log(text); window.postMessage({ source: "scribe-page", type: "voiceReport", text }, "*"); };
   async function speak(samples, rate, label, sentAt) {
     const live = [...mixes].filter((m) => m.original.readyState === "live");
-    if (!state.voiceOn) return log("voice: switched off in the Scribe popup, not playing");
-    if (!live.length) return log("voice: NOT mixed - Meet opened the mic before Scribe was loaded. Reload this Meet tab.");
+    if (!state.voiceOn) return report("not played: Voice is switched off");
+    if (!live.length) return report("not played: Meet's microphone is not open through Scribe. Reload the Meet tab, then join again");
     for (const m of live) {
       if (m.ctx.state !== "running") await m.ctx.resume().catch(() => {});
       const buf = m.ctx.createBuffer(1, samples.length, rate); // Web Audio resamples 24 kHz to the call rate
@@ -245,12 +247,14 @@
       const src = m.ctx.createBufferSource();
       src.buffer = buf;
       src.connect(m.dest);
+      if (state.voiceHear && m === live[0]) src.connect(m.ctx.destination); // "let me hear it too": laptop speakers
       src.start();
     }
     const delay = sentAt ? Date.now() - sentAt : NaN;
-    const st = live.map((m) => m.ctx.state).join(",");
-    log(`voice: playing "${label}" into the call (${(samples.length / rate).toFixed(2)} s, ` +
-        `handover ${delay} ms, mic tracks ${live.length}, audio state ${st}, Meet mic ${live.some((m) => m.original.enabled) ? "ON" : "MUTED"})`);
+    const audio = live.map((m) => m.ctx.state).join(",");
+    const micOn = live.some((m) => m.original.enabled);
+    report(`played into the call (${(samples.length / rate).toFixed(1)} s, mic tracks ${live.length}, audio ${audio}` +
+      `, Meet mic ${micOn ? "ON" : "MUTED - others can't hear it, unmute in Meet"}${state.voiceHear ? ", also on your speakers" : ""})`);
     window.__scribeLastSpeak = { label, at: performance.now(), handoverMs: delay, tracks: live.length };
   }
 

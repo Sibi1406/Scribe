@@ -162,6 +162,9 @@ function processFrame(f, now, { hand, raised, body }) {
   const was = st.state;
   st.state = seg.signing ? "signing" : "waiting";
   if (st.state === "signing" && was !== "signing" && sentenceTimer) { clearTimeout(sentenceTimer); sentenceTimer = null; }
+  // hands came down again but nothing new was added (an unsure guess): still finish the sentence after the pause
+  if (was === "signing" && st.state !== "signing" && st.words.length && !st.sentence && !sentenceTimer)
+    sentenceTimer = setTimeout(finishSentence, S.sentencePauseMs);
   if (done) classify(done);
 }
 
@@ -184,7 +187,7 @@ async function classify(segment) {
   store.set({ engineLog });
   if (conf < S.threshold) { st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
   if (st.sentence) { st.words = []; st.sentence = ""; }          // a new sentence starts
-  if (st.words[st.words.length - 1] !== word) st.words.push(word); // ignore an accidental repeat
+  if (st.words[st.words.length - 1] !== word) { st.words.push(word); wordsVersion++; } // ignore an accidental repeat
   st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`;
   lastWordT = performance.now();
   setCaption(st.words.join(" ").toUpperCase() + " …");
@@ -197,14 +200,20 @@ async function classify(segment) {
 // If Meet doesn't let this box use Chrome's built-in AI, the background opens a hidden Scribe page that can.
 const aiHelper = (glosses) => chrome.runtime.sendMessage({ to: "bg", type: "aiSentence", glosses });
 
+let wordsVersion = 0, makingFor = -1; // which word list a sentence is being made for
 async function finishSentence() {
   sentenceTimer = null;
-  if (!st.words.length || paused) return;
+  if (!st.words.length || st.sentence || paused) return;
   if (seg.signing && st.words.length < MAX_WORDS) return;
-  const { text, by, ms, ai } = await makeSentence(st.words, S.sentenceMode, aiHelper);
+  const version = wordsVersion, words = [...st.words];
+  if (makingFor === version) return; // already being made for exactly these words
+  makingFor = version;
+  const { text, by, ms, ai } = await makeSentence(words, S.sentenceMode, aiHelper);
+  if (version !== wordsVersion || st.sentence) return; // more words came meanwhile: a newer sentence will be made
+  makingFor = -1;
   st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;
   log(`sentence (${st.sentenceBy}, AI: ${ai}): ${text}`);
-  engineLog.push({ at: new Date().toISOString(), sentence: text, from: [...st.words], by: st.sentenceBy, ai, voice: S.voiceOn ? "on" : "off" });
+  engineLog.push({ at: new Date().toISOString(), sentence: text, from: words, by: st.sentenceBy, ai, voice: S.voiceOn ? "on" : "off" });
   store.set({ engineLog });
   setCaption(text);
   publish(true);
@@ -242,6 +251,12 @@ async function speak(text) {
     engineLog.push({ at: new Date().toISOString(), voice: "problem: " + e.message }); store.set({ engineLog });
   }
 }
+store.onChanged.addListener((c) => {
+  if (!c.voiceReport?.newValue) return;
+  const text = c.voiceReport.newValue.text;
+  engineLog.push({ at: new Date().toISOString(), voice: "Meet: " + text }); store.set({ engineLog });
+  if (/not played|MUTED/.test(text)) { st.error = "voice: " + text.replace(/^not played: /, ""); publish(true); }
+});
 store.onChanged.addListener((c) => { if (c.voiceOn && !c.voiceOn.newValue && /^voice/.test(st.error)) st.error = ""; });
 store.onChanged.addListener((c) => { if (c.voiceOn?.newValue && !tts) ttsLoading ??= loadTts().catch((e) => { st.error = "voice: " + e.message; ttsLoading = null; }); });
 

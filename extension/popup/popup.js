@@ -1,4 +1,4 @@
-const DEFAULTS = { threshold: 50, scribeOn: false, sentenceMode: "ai", burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", engineStatus: null };
+const DEFAULTS = { threshold: 50, scribeOn: false, sentenceMode: "ai", burnOn: false, caption: "", voiceOn: false, voiceHear: false, voiceMode: "mix", engineStatus: null };
 const $ = (id) => document.getElementById(id);
 const page = (p) => chrome.runtime.getURL(p);
 
@@ -22,7 +22,7 @@ function showStatus(s, on) {
 }
 
 chrome.storage.local.get(DEFAULTS, (s) => {
-  for (const k of ["scribeOn", "burnOn", "voiceOn"]) $(k).checked = s[k];
+  for (const k of ["scribeOn", "burnOn", "voiceOn", "voiceHear"]) $(k).checked = s[k];
   $("threshold").value = s.threshold; $("thrVal").textContent = s.threshold;
   $("sentenceMode").value = s.sentenceMode; $("voiceMode").value = s.voiceMode; $("caption").value = s.caption;
   showStatus(s.engineStatus, s.scribeOn);
@@ -45,6 +45,7 @@ $("getLog").addEventListener("click", async () => {
 });
 $("burnOn").addEventListener("change", (e) => chrome.storage.local.set({ burnOn: e.target.checked }));
 $("voiceOn").addEventListener("change", (e) => chrome.storage.local.set({ voiceOn: e.target.checked }));
+$("voiceHear").addEventListener("change", (e) => chrome.storage.local.set({ voiceHear: e.target.checked }));
 $("voiceMode").addEventListener("change", (e) => chrome.storage.local.set({ voiceMode: e.target.value }));
 $("sentenceMode").addEventListener("change", (e) => chrome.storage.local.set({ sentenceMode: e.target.value }));
 $("caption").addEventListener("input", (e) => chrome.storage.local.set({ caption: e.target.value }));

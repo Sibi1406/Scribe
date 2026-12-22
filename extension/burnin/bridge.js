@@ -1,7 +1,7 @@
 // Runs in the extension's own (isolated) world on meet.google.com.
 // It reads the popup settings from chrome.storage and passes them to page_hook.js,
 // which runs inside the page itself and cannot read chrome.storage.
-const DEFAULTS = { burnOn: false, caption: "", voiceOn: false, voiceMode: "mix" };
+const DEFAULTS = { burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", voiceHear: false };
 
 function send(settings) {
   window.postMessage({ source: "scribe-ext", type: "settings", settings }, "*");
@@ -28,6 +28,10 @@ chrome.storage.onChanged.addListener((changes) => {
 window.addEventListener("message", (e) => {
   if (e.source === window && e.data?.source === "scribe-page" && e.data.type === "hello") {
     chrome.storage.local.get(DEFAULTS, send);
+  }
+  // what happened to the last spoken sentence (shown in the Scribe panel log)
+  if (e.source === window && e.data?.source === "scribe-page" && e.data.type === "voiceReport") {
+    chrome.storage.local.set({ voiceReport: { text: String(e.data.text), at: Date.now() } });
   }
 });
 

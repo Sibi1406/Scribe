@@ -55,8 +55,12 @@ export async function aiStatus() {
 }
 
 /** Create the AI session. Call from a button click the first time (Chrome needs a click to download). */
-export async function aiStart(onProgress) {
-  if (session) return session;
+let starting = null; // one start at a time (warm-up and the first sentence can ask together)
+export function aiStart(onProgress) {
+  if (session) return Promise.resolve(session);
+  return (starting ??= aiCreate(onProgress).finally(() => { starting = null; }));
+}
+async function aiCreate(onProgress) {
   const initialPrompts = [{ role: "system", content: SYSTEM }];
   for (const [g, s] of EXAMPLES) initialPrompts.push({ role: "user", content: g }, { role: "assistant", content: s });
   session = await LanguageModel.create({
