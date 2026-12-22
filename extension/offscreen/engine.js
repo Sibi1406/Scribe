@@ -8,6 +8,7 @@ import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } 
 import { Segmenter } from "../common/segmenter.js";
 import { raised89, StillTracker, classify89 } from "../common/recognizer.js";
 import { makeSentence, aiStatus, aiStart } from "../common/sentence.js";
+import { Tester } from "./test_mode.js";
 
 // The engine runs in a small extension frame inside the Meet tab (week 6.1), so it can use chrome.storage.
 const store = {
@@ -170,6 +171,13 @@ function processFrame(f, now, { hand, raised, body }) {
 
 // ------------------------------------------------------------------ model
 const engineLog = [];
+// week 7 test mode (Test button in the panel)
+const tester = new Tester({
+  clearWords: () => { clearTimeout(sentenceTimer); sentenceTimer = null; st.words = []; st.sentence = ""; wordsVersion++; publish(true); },
+  setCaption,
+  info: () => ({ fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)), threshold: S.threshold, voiceOn: S.voiceOn, sentenceMode: S.sentenceMode,
+    delegate: S.delegate, camera: S.camera, version: chrome.runtime.getManifest().version }),
+});
 const MAX_WORDS = 6; // longer runs make poor sentences and captions
 async function classify(segment) {
   const t0 = performance.now();
@@ -185,9 +193,13 @@ async function classify(segment) {
     ms: Math.round((segment.endT ?? 0) - (segment.startT ?? 0)), reason: segment.reason, used: conf >= S.threshold, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
   if (engineLog.length > 100) engineLog.shift();
   store.set({ engineLog });
+  const doneT = performance.now();
+  tester.onGuess({ word, conf, top3, reason: segment.reason, frames: segment.frames.length, part: segment.part, signMs: Math.round(segment.endT - segment.startT),
+    delayMs: Math.round(doneT - (segment.lastMoveT ?? segment.endT)), modelMs: st.modelMs, startT: segment.startT, doneT });
+  if (tester.blocksWords) { st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`; publish(true); return; } // sign / idle test: no captions
   if (conf < S.threshold) { st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
   if (st.sentence) { st.words = []; st.sentence = ""; }          // a new sentence starts
-  if (st.words[st.words.length - 1] !== word) { st.words.push(word); wordsVersion++; } // ignore an accidental repeat
+  if (st.words[st.words.length - 1] !== word) { st.words.push(word); wordsVersion++; tester.onWord(word, performance.now()); } // ignore an accidental repeat
   st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`;
   lastWordT = performance.now();
   setCaption(st.words.join(" ").toUpperCase() + " …");
@@ -217,6 +229,7 @@ async function finishSentence() {
   store.set({ engineLog });
   setCaption(text);
   publish(true);
+  tester.onSentence(text, by, ai, ms, performance.now());
   if (S.voiceOn) speak(text);
 }
 
@@ -243,6 +256,7 @@ async function speak(text) {
     await store.set({ voiceClip: { b64: btoa(s), rate: r.sampleRateHz, label: text } });
     await store.set({ voiceSay: Date.now() });
     st.voiceMs = Math.round(performance.now() - t0);
+    tester.onVoiceMade(performance.now());
     engineLog.push({ at: new Date().toISOString(), voice: `sent to Meet (${(r.samples.length / r.sampleRateHz).toFixed(1)} s of speech, made in ${st.voiceMs} ms)` });
     store.set({ engineLog });
     publish(true);
@@ -255,6 +269,7 @@ store.onChanged.addListener((c) => {
   if (!c.voiceReport?.newValue) return;
   const text = c.voiceReport.newValue.text;
   engineLog.push({ at: new Date().toISOString(), voice: "Meet: " + text }); store.set({ engineLog });
+  tester.onVoiceReport(text, performance.now());
   if (/not played|MUTED/.test(text)) { st.error = "voice: " + text.replace(/^not played: /, ""); publish(true); }
 });
 store.onChanged.addListener((c) => { if (c.voiceOn && !c.voiceOn.newValue && /^voice/.test(st.error)) st.error = ""; });
@@ -274,7 +289,7 @@ start().then(() => { warmAi(); if (S.voiceOn) ttsLoading ??= loadTts().catch((e)
 
 // for automated tests only
 globalThis.__scribeEngine = {
-  st, finishSentence, S,
-  classifyFrames: (frames) => classify({ frames: frames[0]?.length === 543 ? select(frames) : frames, reason: "test" }),
+  st, finishSentence, S, tester,
+  classifyFrames: (frames) => { const t = performance.now(); return classify({ frames: frames[0]?.length === 543 ? select(frames) : frames, reason: "test", startT: t - 900, endT: t, lastMoveT: t - 400 }); },
   feed: (f89, t) => { const r = raised89(f89, S.line); processFrame(f89, t, { ...r, body: true }); },
 };

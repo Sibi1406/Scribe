@@ -60,6 +60,7 @@ export class Segmenter {
         this.handFrames = this.handRun;
         this.startT = t;
         this.lastHandT = t;
+        this.lastMoveT = t;
         this.lastHandIdx = this.frames.length - 1;
         this.lastMoveIdx = this.lastHandIdx;
         this.moveFrames = 1;
@@ -70,7 +71,7 @@ export class Segmenter {
     // signing
     this.frames.push(frame);
     if (hand) { this.handFrames++; this.lastHandT = t; this.lastHandIdx = this.frames.length - 1; }
-    if (hand && still !== true) { this.lastMoveIdx = this.frames.length - 1; this.moveFrames++; }
+    if (hand && still !== true) { this.lastMoveIdx = this.frames.length - 1; this.moveFrames++; this.lastMoveT = t; }
     if (t - this.lastHandT >= o.GAP_MS) return this._finish(t, "hands down");
     if (still === true && hand) {
       this.stillSince ??= t;
@@ -88,7 +89,8 @@ export class Segmenter {
     // so the model sees the movement and not half a second of frozen hands
     const end = reason === "hands still" ? Math.min(this.lastHandIdx, this.lastMoveIdx) : this.lastHandIdx;
     const frames = this.frames.slice(0, end + 2);
-    const seg = { frames, startT: this.startT, endT: t, handFrames: this.handFrames, reason };
+    // lastMoveT = when the hands last moved (≈ when you finished the sign), for delay measurements
+    const seg = { frames, startT: this.startT, endT: t, lastMoveT: this.lastMoveT ?? t, handFrames: this.handFrames, reason };
     const twitch = this.afterHold && this.moveFrames < this.o.MIN_MOVE_FRAMES;
     const tooShort = this.handFrames < this.o.MIN_HAND_FRAMES || twitch;
     const stillSigning = reason === "max length";
