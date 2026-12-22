@@ -142,51 +142,63 @@
   // box, the right way round, exactly over the mirrored one. Nothing changes in what others see.
   const selfTracks = new Set();
   const covers = new Map(); // video element -> {wrap, canvas}
-  const mirrored = (el) => {
+  const mirrored = (el) => { // flipped left-right by CSS on the element or any parent
     let flip = false;
-    for (let e = el, i = 0; e && i < 4; e = e.parentElement, i++) {
-      const t = getComputedStyle(e).transform;
-      const m = t && t !== "none" && t.match(/matrix(3d)?\(([^,]+)/);
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement || e.getRootNode?.().host) {
+      const cs = getComputedStyle(e);
+      const m = cs.transform && cs.transform !== "none" && cs.transform.match(/matrix(3d)?\(([^,]+)/);
       if (m && parseFloat(m[2]) < 0) flip = !flip;
+      const sc = cs.scale && cs.scale !== "none" ? parseFloat(cs.scale) : 1; // CSS "scale: -1 1"
+      if (sc < 0) flip = !flip;
     }
     return flip;
   };
-  function contentRect(v) { // where the picture is drawn inside the <video> (object-fit cover / contain)
-    const r = v.getBoundingClientRect(), vw = v.videoWidth, vh = v.videoHeight;
+  function contentRect(v) { // where the picture is drawn inside the element (object-fit cover / contain / fill)
+    const r = v.getBoundingClientRect();
+    const vw = v.videoWidth || v.width, vh = v.videoHeight || v.height;
     const fit = getComputedStyle(v).objectFit;
-    const k = fit === "cover" ? Math.max(r.width / vw, r.height / vh) : fit === "fill" ? null : Math.min(r.width / vw, r.height / vh);
-    if (!k) return { r, x: 0, y: 0, w: r.width, h: r.height };
+    const k = fit === "cover" ? Math.max(r.width / vw, r.height / vh) : fit === "contain" || fit === "scale-down" ? Math.min(r.width / vw, r.height / vh) : null;
+    if (!k) return { r, x: 0, y: 0, w: r.width, h: r.height, vw, vh };
     const w = vw * k, h = vh * k;
-    return { r, x: (r.width - w) / 2, y: (r.height - h) / 2, w, h };
+    return { r, x: (r.width - w) / 2, y: (r.height - h) / 2, w, h, vw, vh };
   }
+  // Your self-view = a mirrored <video> (or <canvas>, if Meet draws it itself). Meet never mirrors other people.
+  let lastReport = 0;
   function fixSelfView() {
-    const seen = new Set();
-    for (const v of document.querySelectorAll("video")) {
-      const mine = v.srcObject?.getVideoTracks?.().some((t) => selfTracks.has(t));
-      if (!mine || !v.videoWidth || !mirrored(v) || !state.burnOn || !String(state.caption || "").trim()) continue;
+    const seen = new Set(), on = state.burnOn && String(state.caption || "").trim();
+    const report = on && performance.now() - lastReport > 5000 ? { videos: 0, mirrored: 0, mine: 0, covered: 0 } : null;
+    if (on) for (const v of document.querySelectorAll("video, canvas")) {
+      const isVideo = v.tagName === "VIDEO";
+      if (isVideo && report) report.videos++;
+      if (isVideo ? !v.videoWidth : v.width < 160) continue;
       const box = v.getBoundingClientRect();
-      if (box.width < 40 || box.height < 30) continue;
+      if (box.width < 80 || box.height < 45) continue;
+      const flip = mirrored(v);
+      if (report && isVideo) { if (flip) report.mirrored++; if (v.srcObject?.getVideoTracks?.().some((t) => selfTracks.has(t))) report.mine++; }
+      if (!flip || (!isVideo && !selfTracks.size)) continue;
       seen.add(v);
       let c = covers.get(v);
       if (!c) {
         const wrap = document.createElement("div"), canvas = document.createElement("canvas");
+        wrap.dataset.scribeCover = "1";
         Object.assign(wrap.style, { position: "fixed", overflow: "hidden", pointerEvents: "none", zIndex: 2147483000 });
         Object.assign(canvas.style, { position: "absolute" });
         wrap.appendChild(canvas); document.documentElement.appendChild(wrap);
         covers.set(v, (c = { wrap, canvas, key: "" }));
       }
-      const { r, x, y, w, h } = contentRect(v), dpr = window.devicePixelRatio || 1;
+      const { r, x, y, w, h, vw, vh } = contentRect(v), dpr = window.devicePixelRatio || 1;
       Object.assign(c.wrap.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
-      const key = [r.left, r.top, r.width, r.height, state.caption, dpr].join("|");
+      const key = [r.left, r.top, r.width, r.height, vw, vh, state.caption, dpr].join("|");
       if (key === c.key) continue;
       c.key = key;
       Object.assign(c.canvas.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
       c.canvas.width = Math.round(w * dpr); c.canvas.height = Math.round(h * dpr);
       const ctx = c.canvas.getContext("2d");
-      ctx.setTransform(c.canvas.width / v.videoWidth, 0, 0, c.canvas.height / v.videoHeight, 0, 0);
-      drawCaption(ctx, v.videoWidth, v.videoHeight, true); // same box and text as the burned one, not mirrored
+      ctx.setTransform(c.canvas.width / vw, 0, 0, c.canvas.height / vh, 0, 0);
+      drawCaption(ctx, vw, vh, true); // same box and text as the burned one, not mirrored
     }
     for (const [v, c] of covers) if (!seen.has(v)) { c.wrap.remove(); covers.delete(v); }
+    if (report) { report.covered = covers.size; lastReport = performance.now(); log("self-view", JSON.stringify(report)); }
   }
   setInterval(fixSelfView, 100);
 
