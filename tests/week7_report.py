@@ -38,7 +38,7 @@ if signs:
         p = per[r["want"]]; p[0] += 1
         if r["got"] == r["want"] and r["used"]: p[1] += 1
         else: p[2][r["got"] or "(nothing)"] += 1
-    print("\n| sign | right | most common mistake |\n|---|---|---|")
+    print("\n| sign | right | most common other result (wrong word, or right but unsure) |\n|---|---|---|")
     for w, (t, ok, saw) in sorted(per.items(), key=lambda kv: -kv[1][1] / kv[1][0]):
         top = max(saw.items(), key=lambda kv: kv[1]) if saw else None
         print(f"| {w} | {ok}/{t} | {f'{top[0]} ({top[1]})' if top else '-'} |")
