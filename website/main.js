@@ -134,12 +134,6 @@
     revealer.observe(h);
   });
 
-  // Marquee: copy each row once so it loops without a gap.
-  document.querySelectorAll(".mq").forEach((row) => {
-    const t = row.querySelector(".mq-track");
-    row.append(t.cloneNode(true));
-  });
-
   // Scroll progress, the steps rail and the closing icon, in one frame loop.
   const bar = document.querySelector(".progress");
   const fill = document.querySelector(".rail-fill");
