@@ -89,7 +89,7 @@ export class Tester {
     clearTimeout(this.timer);
     this.readyAt = null;
     const i = this.info();
-    const r = { want: this.want, got: g?.word ?? null, conf: g?.conf ?? null, top3: g?.top3 ?? [], used: g ? g.conf >= i.threshold : false,
+    const r = { want: this.want, got: g?.word ?? null, conf: g?.conf ?? null, top3: g?.top3 ?? [], used: g ? g.used ?? g.conf >= i.threshold : false,
       reason: g?.reason ?? "missed", frames: g?.frames ?? 0, part: g?.part ?? null, signMs: g?.signMs ?? null,
       mySigns: i.mySigns, threshold: i.threshold,
       // the same try judged both ways: all signs / word list only
@@ -160,7 +160,7 @@ export class Tester {
   onGuess(g) {
     // a sign that started after this word was shown counts (also if you started during "Get ready")
     if (this.mode === "signs" && this.readyAt != null && g.startT >= this.readyAt + 300) this.recordSign(g);
-    if (this.mode === "idle") this.results.idle.pieces.push({ word: g.word, conf: g.conf, used: g.conf >= this.info().threshold, reason: g.reason, base: g.base, mySigns: this.info().mySigns, at: Math.round(now() - this.idleStart) });
+    if (this.mode === "idle") this.results.idle.pieces.push({ word: g.word, conf: g.conf, used: g.used ?? g.conf >= this.info().threshold, reason: g.reason, base: g.base, mySigns: this.info().mySigns, at: Math.round(now() - this.idleStart) });
   }
   /** a word was added to the sentence (sentence test only) */
   onWord(word, t) { if (this.mode === "sentences" && this.cur) { this.cur.words.push(word); this.cur.lastWordAt = t; } }
@@ -238,7 +238,7 @@ export class Tester {
   download() {
     const i = this.info();
     const data = { what: "Scribe week 7 test results", at: new Date().toISOString(), version: i.version,
-      settings: { threshold: i.threshold, sentenceMode: i.sentenceMode, voiceOn: i.voiceOn, mySigns: i.mySigns, myList: i.myList, delegate: i.delegate, camera: i.camera },
+      settings: { threshold: i.threshold, sentenceMode: i.sentenceMode, voiceOn: i.voiceOn, mySigns: i.mySigns, myList: i.myList, flowing: i.flowing, delegate: i.delegate, camera: i.camera },
       summary: this.summary(), ...this.results };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `scribe_week7_results_${Date.now()}.json` }).click();

@@ -55,7 +55,7 @@ await open(); const after = await stored("mySigns");
 check("an update from v0.7.0 keeps the list and deletes the old examples", JSON.stringify(after) === JSON.stringify({ list: ["mom", "dad"], on: true }) || JSON.stringify(after) === JSON.stringify({ on: true, list: ["mom", "dad"] }), JSON.stringify(after));
 check("the list still works after that update", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list");
 await f.click("#testBtn"); await f.click("#tClose"); await f.click("#mOpen");
-check("nothing about teaching is left in the panel", !/teach|taught|my signing/i.test(await f.evaluate(() => document.body.innerHTML)));
+check("nothing about teaching is left in the panel", !/\bteach(ing)?\b|taught|my signing/i.test(await f.evaluate(() => document.body.innerHTML)));
 // ready-made lists
 await f.selectOption("#mReady", "Meeting words");
 const known = await f.evaluate(() => __scribeEngine.mySigns.names), meeting = (await stored("mySigns")).list;

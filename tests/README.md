@@ -37,3 +37,4 @@ The same clips cut perfectly by hand: 58.7% (7 fps), 60.8% (10 fps). Kaggle clip
 The word list gives the gain. Teaching Scribe one example per sign added nothing measurable, so it was removed in v0.7.1
 (its code and the two scoring scripts are in the git history, commit fb55c72). The cutter settings, the score mix
 and the calibration were tuned on these same clips, so all numbers in this file are optimistic for new people.
+- `flowing_test.mjs <extension folder with model_flow/> <streams.json> [sentences]`: words signed one after another, in a pretend Meet call. The hand points are made from ASL Citizen videos, which may not be shared, so they are not in this repository.

@@ -10,6 +10,7 @@ import { raised89, StillTracker, classify89 } from "../common/recognizer.js";
 import { makeSentence, aiStatus, aiStart, glossToWords, wordText } from "../common/sentence.js";
 import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
+import { FlowClient } from "./flow_client.js";
 
 // The engine runs in a small extension frame inside the Meet tab (week 6.1), so it can use chrome.storage.
 const store = {
@@ -21,6 +22,7 @@ const store = {
 const S = {               // settings (from the popup, chrome.storage)
   threshold: 0.5, gapMs: 500, line: 0.9, sentenceMode: "ai", sentencePauseMs: 2000,
   voiceOn: false, camera: "640x480", delegate: "CPU",
+  flowing: true,         // read words one after another without a pause (needs the flowing model)
 };
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
 const log = (...a) => console.log("[Scribe engine]", ...a);
@@ -29,12 +31,12 @@ let lastWordT = 0, sentenceTimer = null, paused = false;
 const fpsTimes = [], mpTimes = [];
 
 async function loadSettings() {
-  const s = await store.get({ threshold: 50, gapMs: 500, line: 0.9, sentenceMode: "ai", voiceOn: false, camera: "640x480", delegate: "CPU" });
+  const s = await store.get({ threshold: 50, gapMs: 500, line: 0.9, sentenceMode: "ai", voiceOn: false, camera: "640x480", delegate: "CPU", flowing: true });
   Object.assign(S, s, { threshold: s.threshold / 100 });
   if (seg) seg.o.GAP_MS = S.gapMs;
 }
 store.onChanged.addListener((c) => {
-  if (["threshold", "gapMs", "line", "sentenceMode", "voiceOn"].some((k) => k in c)) loadSettings();
+  if (["threshold", "gapMs", "line", "sentenceMode", "voiceOn", "flowing"].some((k) => k in c)) loadSettings();
 });
 
 let lastPush = 0;
@@ -59,6 +61,7 @@ async function start() {
   const w = model.predict(tf.zeros([1, SEQ_LEN, N_FEATURES])); await w.data(); w.dispose();
   const names = Object.keys(labels).sort((a, b) => a - b).map((k) => labels[k]);
   await mySigns.init(names);
+  try { log(await flow.load(labels) ? "flowing signing ready" : "no flowing model: one sign at a time"); } catch (e) { log("flowing signing is off:", e?.message); }
 
   const fileset = await FilesetResolver.forVisionTasks(chrome.runtime.getURL("lib/mediapipe/wasm"));
   const make = (delegate) => HolisticLandmarker.createFromOptions(fileset, {
@@ -128,12 +131,12 @@ $("pauseBtn").onclick = () => {
   paused = !paused;
   $("pauseBtn").textContent = paused ? "Resume" : "Pause";
   $("pauseBtn").classList.toggle("paused", paused);
-  if (paused) { clearTimeout(sentenceTimer); sentenceTimer = null; setCaption(""); }
+  if (paused) { flow.drop(); clearTimeout(sentenceTimer); sentenceTimer = null; setCaption(""); }
   else if (st.words.length && !st.sentence) sentenceTimer = setTimeout(finishSentence, S.sentencePauseMs); // finish the words from before the pause
   ui();
 };
 $("clearBtn").onclick = () => {
-  clearTimeout(sentenceTimer); sentenceTimer = null; st.words = []; st.sentence = ""; wordsVersion++; setCaption(""); // wordsVersion: drop a sentence still being made
+  flow.drop(); clearTimeout(sentenceTimer); sentenceTimer = null; st.words = []; st.sentence = ""; wordsVersion++; setCaption(""); // wordsVersion: drop a sentence still being made
   $("words").textContent = "Sign with your hands above the green line"; $("sentence").textContent = ""; publish(true);
 };
 let lastDraw = 0;
@@ -163,14 +166,45 @@ function processFrame(f, now, { hand, raised, body }) {
   const pct = (i) => Math.round((100 * handLog.filter((h) => h[i]).length) / handLog.length);
   st.seen = { hand: pct(0), raised: pct(1), body: pct(2) };
   seg.o.MIN_HAND_FRAMES = Math.max(2, Math.round(0.25 * (fpsTimes.length || 8))); // ~0.25 s of hands at any speed
-  const done = seg.push(f, raised, now, still.push(f, now));
   const was = st.state;
+  if (!seg.signing) { // the next movement: read it as flowing signing, or cut out one sign
+    flowing = S.flowing && flow.ready;
+    Object.assign(seg.o, flowing ? FLOW_CUT : SIGN_CUT);
+  }
+  const wasSigning = seg.signing, done = seg.push(f, raised, now, still.push(f, now));
+  if (flowing) followMovement(f, raised, now, wasSigning, !!done);
   st.state = seg.signing ? "signing" : "waiting";
   if (st.state === "signing" && was !== "signing" && sentenceTimer) { clearTimeout(sentenceTimer); sentenceTimer = null; }
   // hands came down again but nothing new was added (an unsure guess): still finish the sentence after the pause
   if (was === "signing" && st.state !== "signing" && st.words.length && !st.sentence && !sentenceTimer)
     sentenceTimer = setTimeout(finishSentence, S.sentencePauseMs);
-  if (done) classify(done);
+  if (done && !flowing) classify(done);
+}
+
+// ------------------------------------------------------------------ flowing signing
+// One sign at a time: a short stop or 3 seconds ends the sign. Flowing: only a clear stop ends the movement,
+// because the words are found while the hands still move.
+const SIGN_CUT = { STILL_MS: 250, MAX_MS: 3000 }, FLOW_CUT = { STILL_MS: 700, MAX_MS: 60000 };
+let flowing = false; // how the current movement is read
+const flow = new FlowClient({
+  onWord: (w) => heard(w, true),
+  onEnd: ({ guess, words }) => { if (guess && !words) heard(guess, false); }, // nothing was sure enough: show the best guess as "?"
+  onProblem: (message) => { log("flowing signing stopped:", message); seg.reset(); },
+});
+
+function followMovement(f, raised, now, wasSigning, done) {
+  if (!wasSigning && seg.signing) {
+    flow.start({ fps: fpsTimes.length || 8, extra: 0.6 * (S.threshold - 0.5), only: mySigns.mine?.ids ?? null });
+    const first = seg.frames; // also has the pictures from just before the start
+    first.forEach((p, i) => flow.push(p, raised89(p, S.line).raised, now - (first.length - 1 - i) * 1000 / (fpsTimes.length || 8)));
+  } else if (wasSigning) flow.push(f, raised, now);
+  if (wasSigning && (done || !seg.signing)) flow.end();
+}
+
+function heard(w, used) {
+  if (paused) return;
+  const top3 = w.top3.map(([i, v]) => [i, v]);
+  gotSign({ word: labels[w.word], conf: w.sure, used, top3, frames: w.frames, reason: "flowing", part: "window", startT: w.startT, endT: w.endT, lastMoveT: w.endT });
 }
 
 // ------------------------------------------------------------------ model
@@ -181,7 +215,7 @@ const tester = new Tester({
   setCaption,
   info: () => ({ fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)), threshold: S.threshold, voiceOn: S.voiceOn, sentenceMode: S.sentenceMode,
     delegate: S.delegate, camera: S.camera, version: chrome.runtime.getManifest().version,
-    mySigns: mySigns.mode, myList: mySigns.mine?.names ?? null, savedList: mySigns.data.list }),
+    flowing: S.flowing && flow.ready, mySigns: mySigns.mode, myList: mySigns.mine?.names ?? null, savedList: mySigns.data.list }),
 });
 const mySigns = new MySigns(() => !!tester.mode);
 // top 3 guesses over the camera picture for a few seconds
@@ -200,22 +234,27 @@ async function classify(segment) {
   const r = await classify89(tf, model, segment.frames, { mine: mySigns.mine, also: tester.mode === "signs" ? mySigns.variants : null });
   segment.part = r.part;
   st.modelMs = Math.round(performance.now() - t0);
-  const word = labels[r.best], conf = r.conf;
   const base = { word: labels[r.base.best], conf: +r.base.conf.toFixed(3) }; // the model without a list, for comparison
   const others = Object.fromEntries(Object.entries(r.others).map(([k, v]) => [k, { word: labels[v.best], conf: +v.conf.toFixed(3) }]));
-  showThinking(r.top3, conf >= S.threshold);
-  log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${segment.frames.length} frames, ${segment.reason})`);
+  gotSign({ word: labels[r.best], conf: r.conf, used: r.conf >= S.threshold, top3: r.top3, base, others, frames: segment.frames.length, handFrames: segment.handFrames,
+    reason: segment.reason, part: segment.part, startT: segment.startT, endT: segment.endT, lastMoveT: segment.lastMoveT });
+}
+
+/** One sign was recognised (from a cut-out sign or from flowing signing). used = sure enough to be a word. */
+function gotSign({ word, conf, used, top3: best3, base, others, frames, handFrames, reason, part, startT, endT, lastMoveT }) {
+  showThinking(best3, used);
+  log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${frames} frames, ${reason})`);
   // keep the last 100 guesses (with top 3) so the popup can download them as a log
-  const top3 = r.top3.map(([i, v]) => `${labels[i]} ${(v * 100).toFixed(0)}%`);
-  engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), top3, mySigns: mySigns.mode, base, frames: segment.frames.length, handFrames: segment.handFrames, part: segment.part,
-    ms: Math.round((segment.endT ?? 0) - (segment.startT ?? 0)), reason: segment.reason, used: conf >= S.threshold, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
+  const top3 = best3.map(([i, v]) => `${labels[i]} ${(v * 100).toFixed(0)}%`);
+  engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), top3, mySigns: mySigns.mode, base, frames, handFrames, part,
+    ms: Math.round((endT ?? 0) - (startT ?? 0)), reason, used, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
   if (engineLog.length > 100) engineLog.shift();
   store.set({ engineLog });
   const doneT = performance.now();
-  tester.onGuess({ word, conf, top3, base, others, reason: segment.reason, frames: segment.frames.length, part: segment.part, signMs: Math.round(segment.endT - segment.startT),
-    delayMs: Math.round(doneT - (segment.lastMoveT ?? segment.endT)), modelMs: st.modelMs, startT: segment.startT, doneT });
+  tester.onGuess({ word, conf, used, top3, base, others, reason, frames, part, signMs: Math.round(endT - startT),
+    delayMs: Math.round(doneT - (lastMoveT ?? endT)), modelMs: st.modelMs, startT, doneT });
   if (tester.blocksWords) { st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`; publish(true); return; } // sign / idle test: no captions
-  if (conf < S.threshold) { st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
+  if (!used) { st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
   if (st.sentence) { st.words = []; st.sentence = ""; }          // a new sentence starts
   if (st.words[st.words.length - 1] !== word) { st.words.push(word); wordsVersion++; tester.onWord(word, performance.now()); } // ignore an accidental repeat
   st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`;
@@ -223,6 +262,8 @@ async function classify(segment) {
   setCaption(glossToWords(st.words).join(" ").toUpperCase() + " …");
   publish(true);
   clearTimeout(sentenceTimer);
+  sentenceTimer = null;
+  if (flowing && seg.signing && st.words.length < MAX_WORDS) return; // still signing: processFrame starts the pause when the hands stop
   // pause after the last word = sentence done; a long run of words is turned into a sentence straight away
   sentenceTimer = setTimeout(finishSentence, st.words.length >= MAX_WORDS ? 0 : S.sentencePauseMs);
 }
@@ -308,7 +349,11 @@ start().then(() => { warmAi(); if (S.voiceOn) ttsLoading ??= loadTts().catch((e)
 
 // for automated tests only
 globalThis.__scribeEngine = {
-  st, finishSentence, S, tester, mySigns,
+  st, finishSentence, S, tester, mySigns, flow,
   classifyFrames: (frames) => { const t = performance.now(); return classify({ frames: frames[0]?.length === 543 ? select(frames) : frames, reason: "test", startT: t - 900, endT: t, lastMoveT: t - 400 }); },
-  feed: (f89, t) => { const r = raised89(f89, S.line); processFrame(f89, t, { ...r, body: true }); },
+  stopCamera: () => { running = false; fpsTimes.length = 0; }, // then only fed pictures count
+  feed: (f89, t) => {
+    if (!running) { fpsTimes.push(t); while (t - fpsTimes[0] > 1000) fpsTimes.shift(); }
+    const r = raised89(f89, S.line); processFrame(f89, t, { ...r, body: true });
+  },
 };
