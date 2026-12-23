@@ -6,9 +6,8 @@
 - `replay_test.mjs <scribe_test_pack.json.gz> [cfg-json] [options-json]`: plays real test-person sign clips
   (made by `notebooks/week6_test_pack.ipynb` on Kaggle) into the live recogniser (`extension/pages/replay_test.html`)
   at 30/15/10/7 fps, with hands dropped or held still between signs and 3 signs in a row.
-- `my_signs_ui_test.mjs [screenshot folder]`: the "My signs" screen (add, remove, teach, redo, reload, sign test judged three ways).
+- `my_signs_ui_test.mjs [screenshot folder]`: the "My signs" screen (add, remove, switch on, reload, sign test judged both ways).
 - `my_signs_test.mjs <pack> <person id> [options]`: "My signs" on real clips of one test person, through the live sign cutter.
-- `my_signs_fingerprints.mjs` + `my_signs_eval.py`: how the "My signs" scoring was chosen and calibrated.
 - `long_run_test.mjs`: 240 signs and 80 sentences in a row; memory, stored data and camera speed must stay steady.
 
 They need `npm i playwright-core` and Google Chrome; edit the `executablePath`/extension path at the top if needed.
@@ -33,7 +32,8 @@ The same clips cut perfectly by hand: 58.7% (7 fps), 60.8% (10 fps). Kaggle clip
 |---|---|---|---|
 | all 250 signs | 36.5% | 7.8% | 0.5% |
 | word list only | 58.7% | 2.4% | 4.8% |
-| word list + 1 taught clip per sign | 56.9% | 3.0% | 3.6% |
+| word list + 1 taught clip per sign (removed in v0.7.1) | 56.9% | 3.0% | 3.6% |
 
-The word list gives the gain; one taught example per sign adds nothing measurable here. The cutter settings, the score mix
+The word list gives the gain. Teaching Scribe one example per sign added nothing measurable, so it was removed in v0.7.1
+(its code and the two scoring scripts are in the git history, commit fb55c72). The cutter settings, the score mix
 and the calibration were tuned on these same clips, so all numbers in this file are optimistic for new people.

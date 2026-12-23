@@ -37,18 +37,12 @@ export class StillTracker {
   }
 }
 
-/** Name of the layer just before the answer (the sign's "fingerprint"), read from the model file; null if not found. */
-export function fingerprintNode(modelJson) {
-  const nodes = modelJson?.modelTopology?.node ?? [];
-  return nodes.find((n) => /probs[^/]*\/(BiasAdd|MatMul)$/.test(n.name))?.input?.[0] ?? null;
-}
-
 /** Classify one cut-out sign. Long pieces: also try start / middle / end parts and keep the surest.
- *  mine = "My signs" list (see my_signs.js) or null for all 250 signs; node = fingerprintNode().
- *  Returns {best, conf, probs, part, top3: [[index, p], ...], emb, base: {best, conf}}.
+ *  mine = "My signs" list (see my_signs.js) or null for all 250 signs.
+ *  Returns {best, conf, probs, part, top3: [[index, p], ...], base: {best, conf}, others}.
  *  base = what the 250-sign model alone says; also = {name: list, ...} judges the same sign with other lists too
  *  (returned as others = {name: {best, conf}}), so the ways can be compared on exactly the same signing. */
-export async function classify89(tf, model, frames, { windows = true, mine = null, node = null, also = null } = {}) {
+export async function classify89(tf, model, frames, { windows = true, mine = null, also = null } = {}) {
   const n = frames.length, parts = [frames], names = ["whole"];
   if (windows && n >= 12) {
     const k = Math.max(8, Math.round(n * 0.6)), m = Math.floor((n - k) / 2);
@@ -59,11 +53,9 @@ export async function classify89(tf, model, frames, { windows = true, mine = nul
   const flat = new Float32Array(parts.length * SEQ_LEN * N_FEATURES);
   feats.forEach((a, j) => flat.set(a, j * SEQ_LEN * N_FEATURES));
   const x = tf.tensor(flat, [parts.length, SEQ_LEN, N_FEATURES]);
-  const outs = node ? model.execute({ [model.inputs[0].name]: x }, [model.outputs[0].name, node]) : [model.predict(x)];
-  const all = await outs[0].data(), embs = node ? await outs[1].data() : null;
-  tf.dispose([x, ...outs]);
-  const C = all.length / parts.length, D = embs ? embs.length / parts.length : 0;
-  const probsOf = (j) => all.slice(j * C, j * C + C), embOf = (j) => (embs ? embs.slice(j * D, j * D + D) : null);
+  const y = model.predict(x), all = await y.data();
+  tf.dispose([x, y]);
+  const C = all.length / parts.length, probsOf = (j) => all.slice(j * C, j * C + C);
   let pick = 0, bestConf = -1;
   for (let j = 0; j < parts.length; j++) {
     let m = 0; for (let i = 0; i < C; i++) if (all[j * C + i] > m) m = all[j * C + i];
@@ -75,12 +67,12 @@ export async function classify89(tf, model, frames, { windows = true, mine = nul
   // the part of the sign (whole / start / middle / end) where this list fits best
   const judgeAll = (list) => {
     let win = null, part = 0;
-    for (let j = 0; j < parts.length; j++) { const r = judge(list, probsOf(j), embOf(j)); if (!win || r.score > win.score) { win = r; part = j; } }
+    for (let j = 0; j < parts.length; j++) { const r = judge(list, probsOf(j)); if (!win || r.score > win.score) { win = r; part = j; } }
     return { win, part };
   };
   const others = {};
   for (const [name, list] of Object.entries(also ?? {})) if (list) { const { win } = judgeAll(list); others[name] = { best: win.order[0][0], conf: win.sure }; }
-  if (!mine) return { ...base, probs, part: names[pick], top3: order.slice(0, 3).map((i) => [i, probs[i]]), emb: embOf(0), base, others };
+  if (!mine) return { ...base, probs, part: names[pick], top3: order.slice(0, 3).map((i) => [i, probs[i]]), base, others };
   const { win, part: wj } = judgeAll(mine);
-  return { best: win.order[0][0], conf: win.sure, probs: probsOf(wj), part: names[wj], top3: win.order.slice(0, 3), emb: embOf(0), base, others, taught: win.taught };
+  return { best: win.order[0][0], conf: win.sure, probs: probsOf(wj), part: names[wj], top3: win.order.slice(0, 3), base, others };
 }

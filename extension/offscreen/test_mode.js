@@ -21,7 +21,7 @@ const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--
  *  A way is left out unless every noticed try has it. */
 export function compareWays(s) {
   const seen = s.filter((r) => r.got), out = {};
-  for (const k of ["all250", "list", "taught"]) {
+  for (const k of ["all250", "list"]) {
     if (!seen.length || !seen.every((r) => r.ways?.[k])) continue;
     const shown = seen.filter((r) => r.ways[k].conf >= r.threshold);
     out[k] = { rightPct: pct(shown.filter((r) => r.ways[k].word === r.want).length, s.length), wrongPct: pct(shown.filter((r) => r.ways[k].word !== r.want).length, s.length) };
@@ -89,7 +89,7 @@ export class Tester {
     const r = { want: this.want, got: g?.word ?? null, conf: g?.conf ?? null, top3: g?.top3 ?? [], used: g ? g.conf >= i.threshold : false,
       reason: g?.reason ?? "missed", frames: g?.frames ?? 0, part: g?.part ?? null, signMs: g?.signMs ?? null,
       mySigns: i.mySigns, threshold: i.threshold,
-      // the same try judged three ways: all 250 signs / word list only / list + taught examples
+      // the same try judged both ways: all 250 signs / word list only
       ways: g ? { all250: g.base, ...g.others } : null,
       delayMs: g?.delayMs ?? null, modelMs: g?.modelMs ?? null, fps: i.fps, mpMs: i.mpMs, at: new Date().toISOString() };
     this.results.signs.push(r); this.done++; this.save();
@@ -227,7 +227,7 @@ export class Tester {
     const L = [];
     if (sm.signs) L.push(`Sign test: ${sm.signs.rightPct}% right (${sm.signs.tries} tries), delay ${sm.signs.delayMsMedian ?? "-"} ms`);
     const W = sm.signs?.ways;
-    if (W?.list) L.push(`Same tries: all 250 signs ${W.all250.rightPct}%, my list ${W.list.rightPct}%${W.taught ? `, my list + taught ${W.taught.rightPct}%` : ""}`);
+    if (W?.list) L.push(`Same tries: all 250 signs ${W.all250.rightPct}%, my list ${W.list.rightPct}%`);
     if (sm.idle) L.push(`Idle test: ${sm.idle.wrongWords} wrong words in ${sm.idle.minutes} min`);
     if (sm.sentences) L.push(`Sentence test: ${sm.sentences.allWordsRightPct}% all words right, caption ${sm.sentences.captionAfterLastWordMsMedian ?? "-"} ms after last word`);
     this.$("tSummary").textContent = L.join("\n") || "No results yet.";

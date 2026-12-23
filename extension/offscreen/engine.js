@@ -6,7 +6,7 @@
 import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bundle.mjs";
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
-import { raised89, StillTracker, classify89, fingerprintNode } from "../common/recognizer.js";
+import { raised89, StillTracker, classify89 } from "../common/recognizer.js";
 import { makeSentence, aiStatus, aiStart } from "../common/sentence.js";
 import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
@@ -24,7 +24,6 @@ const S = {               // settings (from the popup, chrome.storage)
 };
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
 const log = (...a) => console.log("[Scribe engine]", ...a);
-let embNode = null; // model layer used as the fingerprint of a sign ("My signs")
 let landmarker, model, labels, seg, track, running = true;
 let lastWordT = 0, sentenceTimer = null, paused = false;
 const fpsTimes = [], mpTimes = [];
@@ -58,9 +57,8 @@ async function start() {
   model = await tf.loadGraphModel(chrome.runtime.getURL("model/model.json"));
   labels = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json();
   const w = model.predict(tf.zeros([1, SEQ_LEN, N_FEATURES])); await w.data(); w.dispose();
-  embNode = fingerprintNode(await (await fetch(chrome.runtime.getURL("model/model.json"))).json());
   const names = Object.keys(labels).sort((a, b) => a - b).map((k) => labels[k]);
-  await mySigns.init(names, await (await fetch(chrome.runtime.getURL("model/model_info.json"))).text());
+  await mySigns.init(names);
 
   const fileset = await FilesetResolver.forVisionTasks(chrome.runtime.getURL("lib/mediapipe/wasm"));
   const make = (delegate) => HolisticLandmarker.createFromOptions(fileset, {
@@ -185,7 +183,7 @@ const tester = new Tester({
     delegate: S.delegate, camera: S.camera, version: chrome.runtime.getManifest().version,
     mySigns: mySigns.mode, myList: mySigns.mine?.names ?? null, savedList: mySigns.data.list }),
 });
-const mySigns = new MySigns({ clearWords: () => tester.e.clearWords(), setCaption, isTesting: () => !!tester.mode });
+const mySigns = new MySigns(() => !!tester.mode);
 // top 3 guesses over the camera picture for a few seconds
 let thinkTimer = null;
 function showThinking(top3, sure) {
@@ -199,10 +197,9 @@ function showThinking(top3, sure) {
 const MAX_WORDS = 6; // longer runs make poor sentences and captions
 async function classify(segment) {
   const t0 = performance.now();
-  const r = await classify89(tf, model, segment.frames, { mine: mySigns.mine, node: embNode, also: tester.mode === "signs" ? mySigns.variants : null });
+  const r = await classify89(tf, model, segment.frames, { mine: mySigns.mine, also: tester.mode === "signs" ? mySigns.variants : null });
   segment.part = r.part;
   st.modelMs = Math.round(performance.now() - t0);
-  if (mySigns.teaching) return mySigns.onPiece({ emb: r.emb, startT: segment.startT });
   const word = labels[r.best], conf = r.conf;
   const base = { word: labels[r.base.best], conf: +r.base.conf.toFixed(3) }; // the 250-sign model alone, for comparison
   const others = Object.fromEntries(Object.entries(r.others).map(([k, v]) => [k, { word: labels[v.best], conf: +v.conf.toFixed(3) }]));

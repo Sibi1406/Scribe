@@ -34,10 +34,10 @@ if signs:
     print(f"| camera fps, median | {med([r['fps'] for r in signs])} |")
     print(f"| MediaPipe time per frame (ms), median | {med([r['mpMs'] for r in signs])} |")
     seen = [r for r in signs if r["got"]]
-    ways = [(k, t) for k, t in (("all250", "all 250 signs (My signs off)"), ("list", "my word list"), ("taught", "my word list + taught examples"))
+    ways = [(k, t) for k, t in (("all250", "all 250 signs (My signs off)"), ("list", "my word list"))
             if seen and all((r.get("ways") or {}).get(k) for r in seen)]
     if ways:
-        print("\nSame tries, judged three ways:\n\n| way | right word shown | wrong word shown |\n|---|---|---|")
+        print("\nSame tries, judged both ways:\n\n| way | right word shown | wrong word shown |\n|---|---|---|")
         for k, t in ways:
             shown = [(r["ways"][k]["word"] == r["want"]) for r in seen if r["ways"][k]["conf"] >= r["threshold"]]
             print(f"| {t} | {pct(sum(shown), n)} | {pct(len(shown) - sum(shown), n)} |")

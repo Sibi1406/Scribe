@@ -24,7 +24,7 @@
     <button class="chip" id="chipCaption" data-key="burnOn">Caption</button>
     <button class="chip" id="chipVoice" data-key="voiceOn">Voice</button>
     <button class="chip" id="chipAi" data-key="sentenceMode">AI sentences</button>
-    <button class="chip" id="mOpen" title="Use a short list of signs and teach Scribe your way of signing">My signs</button>
+    <button class="chip" id="mOpen" title="Use only a short list of signs">My signs</button>
    </div>
    <label class="sure">How sure before using a sign <b id="thrVal">50%</b>
     <input type="range" id="thr" min="20" max="90" step="5"></label>
@@ -35,22 +35,13 @@
     <button id="testBtn" class="btn" title="Week 7 tests">Test</button>
    </div>
    <div class="mine">
-    <div id="mMenu">
-     <b class="tTitle">My signs</b>
-     <label class="mSwitch"><input type="checkbox" id="mOn"> Use only these signs (more accurate)</label>
-     <label class="mSwitch" id="mUseRow" hidden><input type="checkbox" id="mUse"> Also compare with my own signing</label>
-     <div id="mList" class="signs"></div>
-     <form id="mForm" class="actions"><input id="mAdd" list="mNames" placeholder="Add a sign" autocomplete="off"><button class="btn">Add</button></form>
-     <datalist id="mNames"></datalist>
-     <div id="mMsg" class="mMsg" role="status"></div>
-     <div id="mState" class="tSmall mState"></div>
-     <div class="actions"><button id="mTeach" class="btn main">Teach my signing</button><button id="mAgain" class="btn">Teach again</button><button id="mClose" class="btn">Close</button></div>
-    </div>
-    <div id="mRun" hidden>
-     <div id="mBig" class="tBig"></div>
-     <div id="mSmall" class="tSmall"></div>
-     <div class="actions"><button id="mRedo" class="btn">Redo last</button><button id="mStop" class="btn main">Stop</button></div>
-    </div>
+    <b class="tTitle">My signs</b>
+    <label class="mSwitch"><input type="checkbox" id="mOn"> Use only these signs (more accurate)</label>
+    <div id="mList" class="signs"></div>
+    <form id="mForm" class="actions"><input id="mAdd" list="mNames" placeholder="Add a sign" autocomplete="off"><button class="btn">Add</button></form>
+    <datalist id="mNames"></datalist>
+    <div id="mMsg" class="mMsg" role="status"></div>
+    <div class="actions"><button id="mClose" class="btn">Close</button></div>
    </div>
    <div class="test">
     <div id="tMenu">

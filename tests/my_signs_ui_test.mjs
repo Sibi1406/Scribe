@@ -1,4 +1,4 @@
-// "My signs" in the Scribe panel: add / remove signs, teach, redo, switch on, reload, sign test in three ways.
+// "My signs" in the Scribe panel: add / remove signs, switch on, reload, sign test judged both ways.
 // node tests/my_signs_ui_test.mjs [folder for screenshots]
 import { chromium } from "playwright-core";
 import fs from "fs"; import os from "os"; import path from "path"; import { fileURLToPath } from "url";
@@ -38,34 +38,23 @@ await f.fill("#mAdd", "pizzaaa"); await f.click("#mForm button"); check("an unkn
 await f.fill("#mAdd", "Dog"); await f.click("#mForm button"); check("a known sign is added", (await stored("mySigns")).list.includes("dog"));
 for (const s of ["dog", "tomorrow", "sleep", "think", "mom", "dad", "drink", "water"]) await f.click(`#mList button[title^="Remove ${s} "]`);
 check("signs can be removed", (await stored("mySigns")).list.join() === "hello,thankyou,please", (await stored("mySigns")).list.join());
-await f.click(".mSwitch"); check("list only until signs are taught", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list"); await shot("menu");
-await feed(3); check("only a sign from the list can win", ["hello", "thankyou", "please"].includes((await stored("engineLog")).filter((x) => x.word).at(-1).word));
-// teach: 3 signs x 3; each sign gets its own movement
-const shape = { hello: 0.5, thankyou: 2, please: 4 };
-await f.click("#mTeach"); await meet.waitForTimeout(400); await shot("teach");
-const teachOne = async () => { // wait for the prompt, then "sign" (a fed sign counts as started 0.9 s ago, so it needs a little time)
-  await f.waitForFunction(() => /^Sign /.test(document.getElementById("mBig").textContent)); const w = (await text("#mBig")).replace("Sign ", "").toLowerCase(); await meet.waitForTimeout(1200); await feed(shape[w]); return w; };
-const n = async () => Object.values((await stored("mySigns")).taught).flat().length;
-await teachOne(); await feed(1); check("one movement is saved once, not twice", (await n()) === 1, await n());
-await f.click("#mRedo"); await meet.waitForTimeout(200); check("Redo last removes the example", (await n()) === 0, await n());
-for (let k = 0; k < 9; k++) { await teachOne(); await meet.waitForTimeout(200); }
-await meet.waitForTimeout(1400);
-check("9 examples saved, teaching ends", (await n()) === 9 && !(await visible("#mRun")), await n());
-check("taught signs are used", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "taught"); await shot("taught");
-check("nothing is captioned while teaching", !(await stored("caption")));
-let right = 0; for (const [w, sh] of Object.entries(shape)) { await feed(sh); if ((await stored("engineLog")).filter((x) => x.word).at(-1).word === w) right++; }
-check("the taught movements are recognised as the taught signs", right === 3, `${right}/3`);
-await f.click("#mUseRow"); check("teaching can be switched off", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list"); await f.click("#mUseRow");
+await f.click(".mSwitch"); check("the list can be switched on", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list"); await shot("menu");
+let fromList = 0; for (const sh of [0.5, 2, 3, 4]) { await feed(sh); if (["hello", "thankyou", "please"].includes((await stored("engineLog")).filter((x) => x.word).at(-1).word)) fromList++; }
+check("only a sign from the list can win", fromList === 4, `${fromList}/4`);
 await f.click("#mClose"); check("the panel is back to normal", await visible(".caption"));
-await open(); check("the list and teaching survive a reload", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "taught");
+await open(); check("the list survives a reload", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list" && (await stored("mySigns")).list.length === 3);
 await f.click("#testBtn"); await f.click("#tSigns"); await meet.waitForTimeout(2300);
-for (let k = 0; k < 2; k++) { await feed(shape[(await f.evaluate(() => __scribeEngine.tester.want))]); await meet.waitForTimeout(3900); }
+for (let k = 0; k < 2; k++) { await feed(2); await meet.waitForTimeout(3900); }
 await f.click("#tStop"); await shot("test");
 const [dl] = await Promise.all([meet.waitForEvent("download"), f.click("#tSave")]);
 const file = path.join(os.tmpdir(), "scribe_my_results.json"); await dl.saveAs(file); const res = JSON.parse(fs.readFileSync(file, "utf8"));
-check("the sign test asks only for listed signs and compares 3 ways", res.signs.length === 2 && res.signs.every((r) => r.want in shape && r.ways.all250 && r.ways.list && r.ways.taught), JSON.stringify(res.summary.signs.ways));
-// examples of another model must not be used
-await pop.evaluate(async () => { const { mySigns } = await chrome.storage.local.get("mySigns"); mySigns.model = "other"; await chrome.storage.local.set({ mySigns }); });
-await open(); check("examples taught with another model are ignored", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list");
+check("the sign test asks only for listed signs and judges both ways", res.signs.length === 2 && res.signs.every((r) => ["hello", "thankyou", "please"].includes(r.want) && Object.keys(r.ways).join() === "all250,list"), JSON.stringify(res.summary.signs.ways));
+// coming from v0.7.0: the list and the switch stay, the saved examples of your own signing are deleted
+await pop.evaluate(() => chrome.storage.local.set({ mySigns: { on: true, list: ["mom", "dad"], useTaught: true, taught: { mom: [[1, 2]], dad: [[3, 4]] }, model: "x" } }));
+await open(); const after = await stored("mySigns");
+check("an update from v0.7.0 keeps the list and deletes the old examples", JSON.stringify(after) === JSON.stringify({ list: ["mom", "dad"], on: true }) || JSON.stringify(after) === JSON.stringify({ on: true, list: ["mom", "dad"] }), JSON.stringify(after));
+check("the list still works after that update", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list");
+await f.click("#testBtn"); await f.click("#tClose"); await f.click("#mOpen");
+check("nothing about teaching is left in the panel", !/teach|taught|my signing/i.test(await f.evaluate(() => document.body.innerHTML)));
 check("no page errors", !errs.length, errs.join(" | "));
 console.log(bad ? `${bad} FAILED` : "ALL PASSED"); await ctx.close(); process.exit(bad ? 1 : 0);

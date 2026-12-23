@@ -63,17 +63,13 @@ body.testing .caption,body.testing .chips,body.testing .body>.sure,body.testing 
 .think span{position:relative}
 /* my signs */
 .mine{display:none}
-body.mysigns .mine{display:block}
+body.mysigns .mine{display:flex;flex-direction:column;gap:7px}
 body.mysigns .caption,body.mysigns .chips,body.mysigns .body>.sure,body.mysigns .body>.actions{display:none}
-#mMenu,#mRun{display:flex;flex-direction:column;gap:7px}
-.mSwitch[hidden],#mMenu[hidden],#mRun[hidden],#mTeach[hidden],#mAgain[hidden]{display:none}
 .mSwitch{display:flex;gap:7px;align-items:center;font-weight:600;cursor:pointer}
 .mSwitch input{accent-color:var(--orange);width:16px;height:16px;margin:0}
 .signs{display:flex;flex-wrap:wrap;gap:5px;max-height:92px;overflow:auto}
 .sign{border:1.5px solid #D9CCC2;background:#fff;border-radius:7px;padding:2px 7px;font:600 12px "Segoe UI",system-ui;color:var(--ink);cursor:pointer}
 .sign::after{content:" ×";color:var(--muted)}
-.sign.ok{border-color:var(--green);background:#EAF8F2}
 #mAdd{flex:1;min-width:0;border:1.5px solid #D9CCC2;border-radius:10px;padding:6px 9px;font:13px "Segoe UI",system-ui;color:var(--ink);background:#fff}
 .mMsg{color:var(--ink);font-weight:600;font-size:12px}
 .mMsg:empty{display:none}
-.mState{text-align:left;min-height:0}

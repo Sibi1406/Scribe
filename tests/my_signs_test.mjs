@@ -1,4 +1,4 @@
-// "My signs" on real clips of one test person, through the live sign cutter: all 250 signs / word list / list + 1 taught clip.
+// "My signs" on real clips of one test person, through the live sign cutter: all 250 signs / word list.
 // node tests/my_signs_test.mjs <scribe_test_pack.json.gz> <person id> [options JSON, e.g. {"K":10,"draws":4}]
 import { chromium } from "playwright-core";
 import os from "os"; import path from "path"; import { fileURLToPath } from "url";
