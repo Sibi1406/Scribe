@@ -17,6 +17,18 @@ const p90 = (a) => (a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 
 const pct = (x, n) => (n ? +((100 * x) / n).toFixed(1) : null);
 const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 
+/** Right / wrong word shown for each way of judging, on the same tries (a missed sign counts as neither).
+ *  A way is left out unless every noticed try has it. */
+export function compareWays(s) {
+  const seen = s.filter((r) => r.got), out = {};
+  for (const k of ["all250", "list", "taught"]) {
+    if (!seen.length || !seen.every((r) => r.ways?.[k])) continue;
+    const shown = seen.filter((r) => r.ways[k].conf >= r.threshold);
+    out[k] = { rightPct: pct(shown.filter((r) => r.ways[k].word === r.want).length, s.length), wrongPct: pct(shown.filter((r) => r.ways[k].word !== r.want).length, s.length) };
+  }
+  return out;
+}
+
 /** engine = { clearWords(), setCaption(text), info() -> {fps, mpMs, threshold, voiceOn, sentenceMode, version} } */
 export class Tester {
   constructor(engine) {
@@ -49,7 +61,9 @@ export class Tester {
   startSigns() {
     this.mode = "signs";
     this.queue = [];
-    for (let r = 0; r < ROUNDS; r++) this.queue.push(...shuffle(TEST_SIGNS));
+    // the first 10 signs of your own list ("My signs"; the same 10 test signs until you change it)
+    const saved = this.info().savedList, signs = (saved?.length ? saved : TEST_SIGNS).slice(0, 10);
+    for (let r = 0; r < ROUNDS; r++) this.queue.push(...shuffle(signs));
     this.total = this.queue.length; this.done = 0;
     this.results.signs = [];
     this.e.clearWords(); this.e.setCaption("");
@@ -74,6 +88,9 @@ export class Tester {
     const i = this.info();
     const r = { want: this.want, got: g?.word ?? null, conf: g?.conf ?? null, top3: g?.top3 ?? [], used: g ? g.conf >= i.threshold : false,
       reason: g?.reason ?? "missed", frames: g?.frames ?? 0, part: g?.part ?? null, signMs: g?.signMs ?? null,
+      mySigns: i.mySigns, threshold: i.threshold,
+      // the same try judged three ways: all 250 signs / word list only / list + taught examples
+      ways: g ? { all250: g.base, ...g.others } : null,
       delayMs: g?.delayMs ?? null, modelMs: g?.modelMs ?? null, fps: i.fps, mpMs: i.mpMs, at: new Date().toISOString() };
     this.results.signs.push(r); this.done++; this.save();
     const ok = r.got === r.want && r.used;
@@ -103,7 +120,10 @@ export class Tester {
   // ---------------------------------------------------------------- 3. sentence test
   startSentences() {
     this.mode = "sentences";
-    this.sq = [...TEST_SENTENCES]; this.results.sentences = [];
+    const list = this.info().myList;
+    this.sq = TEST_SENTENCES.filter((s) => !list || s.every((w) => list.includes(w)));
+    if (!this.sq.length) { this.mode = null; this.$("tSummary").textContent = `Add these signs to My signs first: ${[...new Set(TEST_SENTENCES.flat())].join(", ")}`; return; }
+    this.nSent = this.sq.length; this.results.sentences = [];
     this.render(); this.nextSentence();
   }
   nextSentence() {
@@ -113,7 +133,7 @@ export class Tester {
     const want = this.sq.shift();
     this.e.clearWords(); this.e.setCaption("");
     this.cur = { want, words: [], sentence: null, by: null, ai: null, lastWordAt: null, sentenceAt: null, aiMs: null, voiceMadeAt: null, voicePlayedAt: null, voiceReport: null, startedAt: now() };
-    this.say(want.join("  ").toUpperCase(), `Sentence ${TEST_SENTENCES.length - this.sq.length} of ${TEST_SENTENCES.length}. Sign the words one by one, drop your hands after each, then wait.`);
+    this.say(want.join("  ").toUpperCase(), `Sentence ${this.nSent - this.sq.length} of ${this.nSent}. Sign the words one by one, drop your hands after each, then wait.`);
     this.timer = setTimeout(() => this.recordSentence(), SENTENCE_WAIT_MS);
   }
   recordSentence() {
@@ -137,7 +157,7 @@ export class Tester {
   onGuess(g) {
     // a sign that started after this word was shown counts (also if you started during "Get ready")
     if (this.mode === "signs" && this.readyAt != null && g.startT >= this.readyAt + 300) this.recordSign(g);
-    if (this.mode === "idle") this.results.idle.pieces.push({ word: g.word, conf: g.conf, used: g.conf >= this.info().threshold, reason: g.reason, at: Math.round(now() - this.idleStart) });
+    if (this.mode === "idle") this.results.idle.pieces.push({ word: g.word, conf: g.conf, used: g.conf >= this.info().threshold, reason: g.reason, base: g.base, mySigns: this.info().mySigns, at: Math.round(now() - this.idleStart) });
   }
   /** a word was added to the sentence (sentence test only) */
   onWord(word, t) { if (this.mode === "sentences" && this.cur) { this.cur.words.push(word); this.cur.lastWordAt = t; } }
@@ -174,6 +194,8 @@ export class Tester {
       const delays = s.filter((r) => r.delayMs != null).map((r) => r.delayMs);
       out.signs = { tries: s.length, rightPct: pct(right, s.length),
         rightAnyConfPct: pct(s.filter((r) => r.got === r.want).length, s.length),
+        mySigns: s.at(-1).mySigns ?? "off",
+        ways: compareWays(s),
         top3Pct: pct(s.filter((r) => r.top3.some((t) => t.split(" ")[0] === r.want)).length, s.length),
         wrongCaptionPct: pct(s.filter((r) => r.got && r.got !== r.want && r.used).length, s.length),
         missedPct: pct(s.filter((r) => !r.got).length, s.length),
@@ -204,6 +226,8 @@ export class Tester {
     this.$("tMenu").hidden = busy; this.$("tRun").hidden = !busy;
     const L = [];
     if (sm.signs) L.push(`Sign test: ${sm.signs.rightPct}% right (${sm.signs.tries} tries), delay ${sm.signs.delayMsMedian ?? "-"} ms`);
+    const W = sm.signs?.ways;
+    if (W?.list) L.push(`Same tries: all 250 signs ${W.all250.rightPct}%, my list ${W.list.rightPct}%${W.taught ? `, my list + taught ${W.taught.rightPct}%` : ""}`);
     if (sm.idle) L.push(`Idle test: ${sm.idle.wrongWords} wrong words in ${sm.idle.minutes} min`);
     if (sm.sentences) L.push(`Sentence test: ${sm.sentences.allWordsRightPct}% all words right, caption ${sm.sentences.captionAfterLastWordMsMedian ?? "-"} ms after last word`);
     this.$("tSummary").textContent = L.join("\n") || "No results yet.";
@@ -211,7 +235,7 @@ export class Tester {
   download() {
     const i = this.info();
     const data = { what: "Scribe week 7 test results", at: new Date().toISOString(), version: i.version,
-      settings: { threshold: i.threshold, sentenceMode: i.sentenceMode, voiceOn: i.voiceOn, delegate: i.delegate, camera: i.camera },
+      settings: { threshold: i.threshold, sentenceMode: i.sentenceMode, voiceOn: i.voiceOn, mySigns: i.mySigns, myList: i.myList, delegate: i.delegate, camera: i.camera },
       summary: this.summary(), ...this.results };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `scribe_week7_results_${Date.now()}.json` }).click();

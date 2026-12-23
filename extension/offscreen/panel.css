@@ -26,9 +26,9 @@ canvas#view{display:block;width:100%;height:100%}
 .chip{border:1.5px solid var(--ink);background:#fff;border-radius:20px;padding:4px 10px;font:600 12px "Segoe UI",system-ui;cursor:pointer;color:var(--ink)}
 .chip.on{background:var(--orange);color:#fff;border-color:var(--orange)}
 .chip.on::before{content:"✓ "}
-.sure{display:block;color:var(--muted);font-size:12px}
-.sure input{display:block;margin-top:3px}
-.sure b{color:var(--ink)}
+label.sure{display:block;color:var(--muted);font-size:12px}
+label.sure input{display:block;margin-top:3px}
+label.sure b{color:var(--ink)}
 input[type=range]{accent-color:var(--orange);width:100%}
 .actions{display:flex;gap:6px}
 .btn{flex:1;border:1.5px solid var(--ink);background:#fff;border-radius:10px;padding:7px 0;font:700 12.5px "Segoe UI",system-ui;cursor:pointer;color:var(--ink)}
@@ -45,7 +45,7 @@ body.mini .dot{position:absolute;left:38px;top:9px;margin:0;width:10px;height:10
 /* week 7 test mode */
 .test{display:none}
 body.testing .test{display:flex;flex-direction:column;gap:8px}
-body.testing .caption,body.testing .chips,body.testing .sure,body.testing .body>.actions{display:none}
+body.testing .caption,body.testing .chips,body.testing .body>.sure,body.testing .body>.actions{display:none}
 #tMenu{display:flex;flex-direction:column;gap:6px}
 #tMenu[hidden],#tRun[hidden]{display:none}
 .tTitle{font-size:14px}
@@ -55,3 +55,25 @@ body.testing .caption,body.testing .chips,body.testing .sure,body.testing .body>
 .tBig{font-size:22px;font-weight:800;text-align:center;padding:10px 4px 2px;letter-spacing:-.3px}
 .tSmall{text-align:center;color:var(--muted);font-size:12px;min-height:32px}
 #tRun{display:flex;flex-direction:column;gap:8px}
+/* what Scribe thinks: top 3 guesses over the camera picture */
+.think{position:absolute;left:6px;top:6px;display:flex;flex-direction:column;gap:3px;pointer-events:none}
+.think div{position:relative;overflow:hidden;width:118px;background:#0009;color:#fff;font-size:11px;line-height:16px;padding:0 6px;border-radius:4px;display:flex;justify-content:space-between}
+.think i{position:absolute;left:0;top:0;bottom:0;background:#FF8A4C99}
+.think .sure i{background:#22B07Dbb}
+.think span{position:relative}
+/* my signs */
+.mine{display:none}
+body.mysigns .mine{display:block}
+body.mysigns .caption,body.mysigns .chips,body.mysigns .body>.sure,body.mysigns .body>.actions{display:none}
+#mMenu,#mRun{display:flex;flex-direction:column;gap:7px}
+.mSwitch[hidden],#mMenu[hidden],#mRun[hidden],#mTeach[hidden],#mAgain[hidden]{display:none}
+.mSwitch{display:flex;gap:7px;align-items:center;font-weight:600;cursor:pointer}
+.mSwitch input{accent-color:var(--orange);width:16px;height:16px;margin:0}
+.signs{display:flex;flex-wrap:wrap;gap:5px;max-height:92px;overflow:auto}
+.sign{border:1.5px solid #D9CCC2;background:#fff;border-radius:7px;padding:2px 7px;font:600 12px "Segoe UI",system-ui;color:var(--ink);cursor:pointer}
+.sign::after{content:" ×";color:var(--muted)}
+.sign.ok{border-color:var(--green);background:#EAF8F2}
+#mAdd{flex:1;min-width:0;border:1.5px solid #D9CCC2;border-radius:10px;padding:6px 9px;font:13px "Segoe UI",system-ui;color:var(--ink);background:#fff}
+.mMsg{color:var(--ink);font-weight:600;font-size:12px}
+.mMsg:empty{display:none}
+.mState{text-align:left;min-height:0}

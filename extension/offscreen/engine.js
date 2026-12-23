@@ -6,9 +6,10 @@
 import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bundle.mjs";
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
-import { raised89, StillTracker, classify89 } from "../common/recognizer.js";
+import { raised89, StillTracker, classify89, fingerprintNode } from "../common/recognizer.js";
 import { makeSentence, aiStatus, aiStart } from "../common/sentence.js";
 import { Tester } from "./test_mode.js";
+import { MySigns } from "./my_signs_ui.js";
 
 // The engine runs in a small extension frame inside the Meet tab (week 6.1), so it can use chrome.storage.
 const store = {
@@ -23,6 +24,7 @@ const S = {               // settings (from the popup, chrome.storage)
 };
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
 const log = (...a) => console.log("[Scribe engine]", ...a);
+let embNode = null; // model layer used as the fingerprint of a sign ("My signs")
 let landmarker, model, labels, seg, track, running = true;
 let lastWordT = 0, sentenceTimer = null, paused = false;
 const fpsTimes = [], mpTimes = [];
@@ -56,6 +58,9 @@ async function start() {
   model = await tf.loadGraphModel(chrome.runtime.getURL("model/model.json"));
   labels = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json();
   const w = model.predict(tf.zeros([1, SEQ_LEN, N_FEATURES])); await w.data(); w.dispose();
+  embNode = fingerprintNode(await (await fetch(chrome.runtime.getURL("model/model.json"))).json());
+  const names = Object.keys(labels).sort((a, b) => a - b).map((k) => labels[k]);
+  await mySigns.init(names, await (await fetch(chrome.runtime.getURL("model/model_info.json"))).text());
 
   const fileset = await FilesetResolver.forVisionTasks(chrome.runtime.getURL("lib/mediapipe/wasm"));
   const make = (delegate) => HolisticLandmarker.createFromOptions(fileset, {
@@ -125,11 +130,12 @@ $("pauseBtn").onclick = () => {
   paused = !paused;
   $("pauseBtn").textContent = paused ? "Resume" : "Pause";
   $("pauseBtn").classList.toggle("paused", paused);
-  if (paused) { clearTimeout(sentenceTimer); setCaption(""); }
+  if (paused) { clearTimeout(sentenceTimer); sentenceTimer = null; setCaption(""); }
+  else if (st.words.length && !st.sentence) sentenceTimer = setTimeout(finishSentence, S.sentencePauseMs); // finish the words from before the pause
   ui();
 };
 $("clearBtn").onclick = () => {
-  clearTimeout(sentenceTimer); st.words = []; st.sentence = ""; setCaption("");
+  clearTimeout(sentenceTimer); sentenceTimer = null; st.words = []; st.sentence = ""; wordsVersion++; setCaption(""); // wordsVersion: drop a sentence still being made
   $("words").textContent = "Sign with your hands above the green line"; $("sentence").textContent = ""; publish(true);
 };
 let lastDraw = 0;
@@ -176,25 +182,40 @@ const tester = new Tester({
   clearWords: () => { clearTimeout(sentenceTimer); sentenceTimer = null; st.words = []; st.sentence = ""; wordsVersion++; publish(true); },
   setCaption,
   info: () => ({ fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)), threshold: S.threshold, voiceOn: S.voiceOn, sentenceMode: S.sentenceMode,
-    delegate: S.delegate, camera: S.camera, version: chrome.runtime.getManifest().version }),
+    delegate: S.delegate, camera: S.camera, version: chrome.runtime.getManifest().version,
+    mySigns: mySigns.mode, myList: mySigns.mine?.names ?? null, savedList: mySigns.data.list }),
 });
+const mySigns = new MySigns({ clearWords: () => tester.e.clearWords(), setCaption, isTesting: () => !!tester.mode });
+// top 3 guesses over the camera picture for a few seconds
+let thinkTimer = null;
+function showThinking(top3, sure) {
+  $("think").replaceChildren(...top3.map(([i, v], k) => {
+    const row = document.createElement("div"), bar = document.createElement("i"), name = document.createElement("span"), pc = document.createElement("span");
+    row.className = k === 0 && sure ? "sure" : ""; bar.style.width = `${Math.round(v * 100)}%`; name.textContent = labels[i]; pc.textContent = `${Math.round(v * 100)}%`;
+    row.append(bar, name, pc); return row;
+  }));
+  clearTimeout(thinkTimer); thinkTimer = setTimeout(() => $("think").replaceChildren(), 4000);
+}
 const MAX_WORDS = 6; // longer runs make poor sentences and captions
 async function classify(segment) {
   const t0 = performance.now();
-  const r = await classify89(tf, model, segment.frames);
-  const p = r.probs;
+  const r = await classify89(tf, model, segment.frames, { mine: mySigns.mine, node: embNode, also: tester.mode === "signs" ? mySigns.variants : null });
   segment.part = r.part;
   st.modelMs = Math.round(performance.now() - t0);
+  if (mySigns.teaching) return mySigns.onPiece({ emb: r.emb, startT: segment.startT });
   const word = labels[r.best], conf = r.conf;
+  const base = { word: labels[r.base.best], conf: +r.base.conf.toFixed(3) }; // the 250-sign model alone, for comparison
+  const others = Object.fromEntries(Object.entries(r.others).map(([k, v]) => [k, { word: labels[v.best], conf: +v.conf.toFixed(3) }]));
+  showThinking(r.top3, conf >= S.threshold);
   log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${segment.frames.length} frames, ${segment.reason})`);
   // keep the last 100 guesses (with top 3) so the popup can download them as a log
   const top3 = r.top3.map(([i, v]) => `${labels[i]} ${(v * 100).toFixed(0)}%`);
-  engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), top3, frames: segment.frames.length, handFrames: segment.handFrames, part: segment.part,
+  engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), top3, mySigns: mySigns.mode, base, frames: segment.frames.length, handFrames: segment.handFrames, part: segment.part,
     ms: Math.round((segment.endT ?? 0) - (segment.startT ?? 0)), reason: segment.reason, used: conf >= S.threshold, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
   if (engineLog.length > 100) engineLog.shift();
   store.set({ engineLog });
   const doneT = performance.now();
-  tester.onGuess({ word, conf, top3, reason: segment.reason, frames: segment.frames.length, part: segment.part, signMs: Math.round(segment.endT - segment.startT),
+  tester.onGuess({ word, conf, top3, base, others, reason: segment.reason, frames: segment.frames.length, part: segment.part, signMs: Math.round(segment.endT - segment.startT),
     delayMs: Math.round(doneT - (segment.lastMoveT ?? segment.endT)), modelMs: st.modelMs, startT: segment.startT, doneT });
   if (tester.blocksWords) { st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`; publish(true); return; } // sign / idle test: no captions
   if (conf < S.threshold) { st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
@@ -221,6 +242,7 @@ async function finishSentence() {
   if (makingFor === version) return; // already being made for exactly these words
   makingFor = version;
   const { text, by, ms, ai } = await makeSentence(words, S.sentenceMode, aiHelper);
+  if (paused) { makingFor = -1; return; }
   if (version !== wordsVersion || st.sentence) return; // more words came meanwhile: a newer sentence will be made
   makingFor = -1;
   st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;
@@ -289,7 +311,7 @@ start().then(() => { warmAi(); if (S.voiceOn) ttsLoading ??= loadTts().catch((e)
 
 // for automated tests only
 globalThis.__scribeEngine = {
-  st, finishSentence, S, tester,
+  st, finishSentence, S, tester, mySigns,
   classifyFrames: (frames) => { const t = performance.now(); return classify({ frames: frames[0]?.length === 543 ? select(frames) : frames, reason: "test", startT: t - 900, endT: t, lastMoveT: t - 400 }); },
   feed: (f89, t) => { const r = raised89(f89, S.line); processFrame(f89, t, { ...r, body: true }); },
 };

@@ -2,7 +2,8 @@
 // the Meet engine uses. Finds where live recognition breaks (speed, resting hands, signs in a row).
 import { SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
-import { raised89, StillTracker, classify89, LH_WRIST, RH_WRIST } from "../common/recognizer.js";
+import { raised89, StillTracker, classify89, fingerprintNode, LH_WRIST, RH_WRIST } from "../common/recognizer.js";
+import { buildMine } from "../common/my_signs.js";
 
 const out = document.getElementById("out");
 const say = (s) => { out.textContent += s + "\n"; console.log("[replay]", s); };
@@ -64,6 +65,7 @@ async function runStream(frames, fps, cfg) {
   const words = [], all = [];
   let t = 0;
   const handle = async (s) => {
+    if (cfg.onPiece) return cfg.onPiece(s); // only cut, don't classify
     const r = await classify89(tf, model, s.frames, { windows: cfg.windows });
     all.push({ word: labels[r.best], conf: +r.conf.toFixed(3), reason: s.reason, n: s.frames.length });
     if (cfg.debug) console.log("[replay] seg", s.reason, s.frames.length, s.handFrames, labels[r.best], r.conf.toFixed(2));
@@ -135,6 +137,42 @@ export async function runAll(pack, { fpsList = [30, 15, 10, 7], cfg = BASE, maxC
   return report;
 }
 
+/** "My signs" test, through the same live cutter. For one test person: take K signs that have 2+ clips, teach
+ *  Scribe with ONE clip of each, then play the other clips (known) and clips of signs that are not on the list
+ *  (unknown). Compares all 250 signs / word list only / list + teaching on exactly the same pieces. */
+export async function runMine(pack, { person, K = 10, draws = 6, fps = 10, cfg = BASE, unknown = 40 } = {}) {
+  tfReady ??= setup(); await tfReady;
+  const node = fingerprintNode(await (await fetch(chrome.runtime.getURL("model/model.json"))).json());
+  if (!node) throw new Error("fingerprint layer not found");
+  seed = person;
+  const pick = (a, n) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b.slice(0, n); };
+  const clips = pack.clips.filter((c) => c.person === person), pieces = new Map();
+  for (const c of clips) { const cut = []; await runStream(buildStream([c], fps, "down"), fps, { ...cfg, onPiece: (s) => cut.push(s) }); pieces.set(c, cut); }
+  const bySign = {}; for (const c of clips) (bySign[c.sign] ??= []).push(c);
+  const ok = Object.keys(bySign).filter((s) => bySign[s].length > 1);
+  const out = {}; const zero = () => ({ known: 0, right: 0, wrong: 0, nothing: 0, unknown: 0, letIn: 0 });
+  for (const m of ["off", "list", "taught"]) out[m] = zero();
+  for (let d = 0; d < draws; d++) {
+    const list = pick(ok, K), taught = {}, tests = [];
+    for (const s of list) { // the taught clip goes in whole (a missed cut would only repeat the question)
+      const [ex, ...rest] = pick(bySign[s], 9);
+      taught[s] = [[...(await classify89(tf, model, resample(ex.frames, fps), { windows: false, node })).emb]];
+      tests.push(...rest.map((c) => [c, s]));
+    }
+    tests.push(...pick(clips.filter((c) => !list.includes(c.sign)), unknown).map((c) => [c, null]));
+    const modes = { off: null, list: buildMine(list, {}, nameToIdx), taught: buildMine(list, taught, nameToIdx) };
+    for (const [c, want] of tests) for (const [m, mine] of Object.entries(modes)) {
+      const shown = [];
+      for (const s of pieces.get(c)) { const r = await classify89(tf, model, s.frames, { mine, node }); if (r.conf >= cfg.threshold) shown.push(labels[r.best]); }
+      const o = out[m];
+      if (want) { o.known++; if (shown.includes(want)) o.right++; if (shown.some((x) => x !== want)) o.wrong++; if (!shown.length) o.nothing++; }
+      else { o.unknown++; if (m === "off" ? shown.some((x) => list.includes(x)) : shown.length) o.letIn++; }
+    }
+  }
+  const notCut = clips.filter((c) => !pieces.get(c).length).length;
+  return { person, K, fps, signsAvailable: ok.length, clips: clips.length, notCut, ...out };
+}
+
 document.getElementById("run").onclick = async () => {
   const f = document.getElementById("file").files[0];
   if (!f) return say("Choose the file first.");
@@ -145,4 +183,4 @@ document.getElementById("run").onclick = async () => {
   window.__replayReport = rep;
   say("\nDone.");
 };
-window.__replay = { loadPack, runAll, BASE, BEFORE, buildStream, runStream };
+window.__replay = { loadPack, runAll, runMine, BASE, BEFORE, buildStream, runStream };

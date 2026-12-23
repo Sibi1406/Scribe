@@ -38,7 +38,7 @@ Landing page and download: https://sibi1406.github.io/Scribe/ (rebuilt automatic
 | 4 | 3 seeds for all models, results table, export to TF.js; text-to-speech spike | Done: hybrid 68.71 ± 0.48% vs best baseline 1D-CNN 67.72 ± 0.13%; hybrid wins all 3 seeds |
 | 5 | Extension: camera, MediaPipe and the model in the browser | Done: live page; hello 3/3, thank you 4/5 on the student's laptop (CPU, ~7 fps) |
 | 6 | Burn-in captions for all participants, no-sign handling, latency; sentence captions (LLM) and spoken captions | Done (22 Dec, v0.6.16): floating panel in Meet (auto start/stop); words → sentence (Chrome on-device AI, rules as backup) → caption on your video (readable in self-view) → voice in the call; tuned on 750 real test clips + 15-check Meet stress test |
-| 7 | Own-webcam test, live Meet test | Built (v0.6.17): Test mode in the panel (sign test, idle test, sentence + voice timing), tests/week7_report.py; results pending |
+| 7 | Own-webcam test, live Meet test | First live test done (v0.6.17, 1 person): right word shown 26% of 50 tries, 2 wrong words in 2 min of talking, voice played 5/5. v0.7.0 adds "My signs" (short word list, optional teaching) and compares it on the same tries; live retest pending |
 | 8 | Report, slides, demo video | |
 
 ## Week 1 results
