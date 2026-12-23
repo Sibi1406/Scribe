@@ -38,9 +38,9 @@ export class StillTracker {
 }
 
 /** Classify one cut-out sign. Long pieces: also try start / middle / end parts and keep the surest.
- *  mine = "My signs" list (see my_signs.js) or null for all 250 signs.
+ *  mine = "My signs" list (see my_signs.js) or null for all signs.
  *  Returns {best, conf, probs, part, top3: [[index, p], ...], base: {best, conf}, others}.
- *  base = what the 250-sign model alone says; also = {name: list, ...} judges the same sign with other lists too
+ *  base = what the model says without a list; also = {name: list, ...} judges the same sign with other lists too
  *  (returned as others = {name: {best, conf}}), so the ways can be compared on exactly the same signing. */
 export async function classify89(tf, model, frames, { windows = true, mine = null, also = null } = {}) {
   const n = frames.length, parts = [frames], names = ["whole"];

@@ -71,5 +71,6 @@ body.mysigns .caption,body.mysigns .chips,body.mysigns .body>.sure,body.mysigns 
 .sign{border:1.5px solid #D9CCC2;background:#fff;border-radius:7px;padding:2px 7px;font:600 12px "Segoe UI",system-ui;color:var(--ink);cursor:pointer}
 .sign::after{content:" ×";color:var(--muted)}
 #mAdd{flex:1;min-width:0;border:1.5px solid #D9CCC2;border-radius:10px;padding:6px 9px;font:13px "Segoe UI",system-ui;color:var(--ink);background:#fff}
+#mReady{border:1.5px solid #D9CCC2;border-radius:10px;padding:6px 7px;font:13px "Segoe UI",system-ui;color:var(--ink);background:#fff}
 .mMsg{color:var(--ink);font-weight:600;font-size:12px}
 .mMsg:empty{display:none}

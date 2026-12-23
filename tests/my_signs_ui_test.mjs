@@ -31,7 +31,7 @@ const visible = (s) => f.evaluate((s) => !!document.querySelector(s).getClientRe
 
 await open();
 await feed(2); check("top 3 guesses are shown over the camera picture", (await f.evaluate(() => document.querySelectorAll("#think div").length)) === 3); await shot("think");
-check("off at first: all 250 signs", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "off");
+check("off at first: all signs", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "off");
 await f.click("#mOpen");
 await f.fill("#mAdd", "Thank You"); await f.click("#mForm button"); check("a sign already on the list is refused", /already/.test(await text("#mMsg")));
 await f.fill("#mAdd", "pizzaaa"); await f.click("#mForm button"); check("an unknown sign is refused", /doesn't know/.test(await text("#mMsg")));
@@ -56,5 +56,11 @@ check("an update from v0.7.0 keeps the list and deletes the old examples", JSON.
 check("the list still works after that update", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list");
 await f.click("#testBtn"); await f.click("#tClose"); await f.click("#mOpen");
 check("nothing about teaching is left in the panel", !/teach|taught|my signing/i.test(await f.evaluate(() => document.body.innerHTML)));
+// ready-made lists
+await f.selectOption("#mReady", "Meeting words");
+const known = await f.evaluate(() => __scribeEngine.mySigns.names), meeting = (await stored("mySigns")).list;
+check("the ready-made meeting list is used (only signs this model knows)", meeting.length >= 2 && meeting.length <= 30 && meeting.includes("minemy") && meeting.every((s) => known.includes(s)), `${meeting.length} signs`);
+check("signs are shown as normal words", (await f.evaluate(() => [...document.querySelectorAll("#mList button")].map((b) => b.textContent))).includes("my")); await shot("meeting");
+await f.fill("#mAdd", "my"); await f.click("#mForm button"); check("typing a normal word finds the sign", /my is already/.test(await text("#mMsg")), await text("#mMsg"));
 check("no page errors", !errs.length, errs.join(" | "));
 console.log(bad ? `${bad} FAILED` : "ALL PASSED"); await ctx.close(); process.exit(bad ? 1 : 0);

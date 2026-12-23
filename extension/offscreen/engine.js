@@ -7,7 +7,7 @@ import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bun
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
 import { raised89, StillTracker, classify89 } from "../common/recognizer.js";
-import { makeSentence, aiStatus, aiStart } from "../common/sentence.js";
+import { makeSentence, aiStatus, aiStart, glossToWords, wordText } from "../common/sentence.js";
 import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
 
@@ -119,8 +119,8 @@ function ui() {
     : seen && seen.body < 30 ? "Move back so your face and shoulders are in view"
     : seen && seen.hand > 30 && seen.raised < 10 ? "Raise your hands above the green line"
     : "";
-  if (st.sentence) { $("words").textContent = st.words.join(" "); $("sentence").textContent = st.sentence; }
-  else if (st.words.length) { $("words").textContent = st.words.join(" ") + " …"; $("sentence").textContent = ""; }
+  if (st.sentence) { $("words").textContent = glossToWords(st.words).join(" "); $("sentence").textContent = st.sentence; }
+  else if (st.words.length) { $("words").textContent = glossToWords(st.words).join(" ") + " …"; $("sentence").textContent = ""; }
   if (st.lastWord && st.lastWord.startsWith("?")) $("words").title = "Last unsure guess: " + st.lastWord;
 }
 setInterval(ui, 300);
@@ -189,7 +189,7 @@ let thinkTimer = null;
 function showThinking(top3, sure) {
   $("think").replaceChildren(...top3.map(([i, v], k) => {
     const row = document.createElement("div"), bar = document.createElement("i"), name = document.createElement("span"), pc = document.createElement("span");
-    row.className = k === 0 && sure ? "sure" : ""; bar.style.width = `${Math.round(v * 100)}%`; name.textContent = labels[i]; pc.textContent = `${Math.round(v * 100)}%`;
+    row.className = k === 0 && sure ? "sure" : ""; bar.style.width = `${Math.round(v * 100)}%`; name.textContent = wordText(labels[i]); pc.textContent = `${Math.round(v * 100)}%`;
     row.append(bar, name, pc); return row;
   }));
   clearTimeout(thinkTimer); thinkTimer = setTimeout(() => $("think").replaceChildren(), 4000);
@@ -201,7 +201,7 @@ async function classify(segment) {
   segment.part = r.part;
   st.modelMs = Math.round(performance.now() - t0);
   const word = labels[r.best], conf = r.conf;
-  const base = { word: labels[r.base.best], conf: +r.base.conf.toFixed(3) }; // the 250-sign model alone, for comparison
+  const base = { word: labels[r.base.best], conf: +r.base.conf.toFixed(3) }; // the model without a list, for comparison
   const others = Object.fromEntries(Object.entries(r.others).map(([k, v]) => [k, { word: labels[v.best], conf: +v.conf.toFixed(3) }]));
   showThinking(r.top3, conf >= S.threshold);
   log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${segment.frames.length} frames, ${segment.reason})`);
@@ -220,7 +220,7 @@ async function classify(segment) {
   if (st.words[st.words.length - 1] !== word) { st.words.push(word); wordsVersion++; tester.onWord(word, performance.now()); } // ignore an accidental repeat
   st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`;
   lastWordT = performance.now();
-  setCaption(st.words.join(" ").toUpperCase() + " …");
+  setCaption(glossToWords(st.words).join(" ").toUpperCase() + " …");
   publish(true);
   clearTimeout(sentenceTimer);
   // pause after the last word = sentence done; a long run of words is turned into a sentence straight away
