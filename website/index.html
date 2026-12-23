@@ -21,6 +21,8 @@
 <body>
 
 <a class="skip" href="#main">Skip to content</a>
+<div class="progress" aria-hidden="true"></div>
+<div class="cursor-dot" aria-hidden="true"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
   <symbol id="signer" viewBox="0 0 400 300">
@@ -60,7 +62,7 @@
       <img class="logo-s" src="logo-s.svg?v=s1" alt=""><span class="logo-rest" aria-hidden="true">cribe</span>
     </a>
     <nav aria-label="Page sections" class="nav-links">
-      <a href="#how">How it works</a>
+      <a href="#how">How to use</a>
       <a href="#sentences">Sentences</a>
       <a href="#results">Results</a>
       <a href="#faq">Questions</a>
@@ -84,13 +86,13 @@
     <p class="hero-lede reveal" style="--d:3">Scribe watches your hands through the webcam, recognises American Sign Language and writes it as an English sentence on your own Meet video. Nobody else installs anything.</p>
     <div class="hero-actions reveal" style="--d:4">
       <a class="btn btn-primary" href="scribe-extension.zip" download>Download for Chrome</a>
-      <a class="btn btn-ghost" href="#how">See how it works</a>
+      <a class="btn btn-ghost" href="#how">How to use it</a>
     </div>
   </div>
 
   <div class="hero-visual">
     <figure class="call reveal-up" style="--d:5" aria-label="A video call: the signer's video carries a Scribe caption that a friend reads">
-      <div class="frame frame-main">
+      <div class="frame frame-main tilt">
         <svg class="person" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><use href="#signer"/></svg>
         <div class="burn" aria-live="off"><span id="caption-text">Hello, thank you!</span></div>
         <span class="tile-name">Sibiah</span>
@@ -114,6 +116,16 @@
   </div>
 </section>
 
+<!-- 3b. sign words marquee -->
+<div class="marquee" aria-hidden="true">
+  <div class="mq mq-a"><div class="mq-track">
+    <span>HELLO</span><span>THANK YOU</span><span>MOM</span><span>WATER</span><span>PLEASE</span><span>TOMORROW</span><span>DAD</span><span>DRINK</span><span>GRANDPA</span><span>BED</span><span>AIRPLANE</span><span>MILK</span>
+  </div></div>
+  <div class="mq mq-b"><div class="mq-track">
+    <span>Hello, thank you!</span><span>Mom is going to the store.</span><span>Where is Mom?</span><span>Yesterday, Dad drank milk.</span><span>Hello grandpa, please drink water.</span>
+  </div></div>
+</div>
+
 <!-- 2. Statement -->
 <section class="statement">
   <div class="wrap">
@@ -121,57 +133,119 @@
   </div>
 </section>
 
-<!-- 3. How it works: sticky frame with five steps -->
+<!-- 3. How to use Scribe: sticky browser window, five steps -->
 <section class="how" id="how">
-  <div class="wrap">
-    <h2 class="sec-title reveal">From your hands to a sentence, in five steps</h2>
-    <p class="sec-lede reveal">It all happens inside Chrome on your laptop, several times every second.</p>
+  <div class="wrap how-head">
+    <h2 class="sec-title split">How to use Scribe</h2>
+    <p class="sec-lede reveal">Set it up once. After that you just join your call and sign.</p>
   </div>
   <div class="wrap how-grid">
     <div class="how-sticky">
-      <div class="stage" id="stage" data-step="1" aria-hidden="true">
-        <div class="scene">
-          <svg class="person" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><use href="#signer"/></svg>
-          <div class="track"><b></b><b></b><b></b><b></b><span>hand</span></div>
-          <span class="rec"><i></i>Camera on</span>
+      <div class="win" id="stage" data-step="1" aria-hidden="true">
+        <div class="win-bar">
+          <span class="win-dots"><i></i><i></i><i></i></span>
+          <span class="win-url" id="win-url">chrome://extensions</span>
+          <span class="win-tools">
+            <span class="tool-puzzle"><svg viewBox="0 0 24 24"><path d="M10 3a2 2 0 0 1 4 0v2h4v4h-2a2 2 0 0 0 0 4h2v5H5v-5h2a2 2 0 0 0 0-4H5V5h5z"/></svg></span>
+            <img class="tool-s" src="logo-s.svg?v=s1" alt="">
+          </span>
         </div>
-        <span class="s-line"></span>
-        <div class="s-guess">
-          <div class="g-row g-top"><span>hello</span><b>91%</b><i style="--w:.91"></i></div>
-          <div class="g-row"><span>bye</span><b>4%</b><i style="--w:.04"></i></div>
-          <div class="g-row"><span>hi</span><b>2%</b><i style="--w:.02"></i></div>
+        <div class="win-body">
+
+          <!-- 1. add to Chrome -->
+          <div class="sc sc-1">
+            <p class="ext-title">Extensions <span class="dev">Developer mode <i></i></span></p>
+            <span class="ext-load">Load unpacked</span>
+            <div class="ext-card">
+              <img src="icon-512.png?v=s1" alt="">
+              <div><b>Scribe: sign language captions for Meet</b><span>Version <span data-version>0.7.1</span></span></div>
+              <span class="mini-switch"></span>
+            </div>
+            <div class="ghost"><i></i><span></span></div>
+            <div class="ghost"><i></i><span></span></div>
+            <span class="pointer"></span>
+          </div>
+
+          <!-- 2. switch it on -->
+          <div class="sc sc-2">
+            <div class="pop">
+              <div class="pop-head"><img src="logo-s.svg?v=s1" alt=""><b>Scribe</b></div>
+              <div class="pop-card">
+                <div><b>Scribe in my Meet calls</b><span>Starts when you join a call</span></div>
+                <span class="big-switch"></span>
+              </div>
+              <div class="pop-row"><span>Caption on my video</span><i></i></div>
+              <div class="pop-row"><span>Speak the sentence</span><i></i></div>
+              <p class="pop-status">Ready for your next call</p>
+            </div>
+          </div>
+
+          <!-- 3. join your call -->
+          <div class="sc sc-3">
+            <div class="meet">
+              <div class="tile tile-me"><svg class="person" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><use href="#signer"/></svg><span class="tile-name">You</span></div>
+              <div class="tile tile-friend"><svg class="person" viewBox="0 0 200 150" preserveAspectRatio="xMidYMax slice"><use href="#friend"/></svg><span class="tile-name">Rahul</span></div>
+            </div>
+            <div class="panel">
+              <p class="panel-head"><img src="logo-s.svg?v=s1" alt="">Scribe <em>Ready</em></p>
+              <div class="panel-cam"><svg class="person" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><use href="#signer"/></svg><span class="panel-line"></span></div>
+              <p class="panel-tags"><span>Caption</span><span>Voice</span><span>AI</span></p>
+            </div>
+          </div>
+
+          <!-- 4. sign above the line -->
+          <div class="sc sc-4">
+            <svg class="person" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><use href="#signer"/></svg>
+            <span class="g-line"><b>signing line</b></span>
+            <span class="hand-glow"></span>
+            <div class="guess">
+              <div class="g-row g-top"><span>hello</span><b>91%</b><i style="--w:.91"></i></div>
+              <div class="g-row"><span>bye</span><b>4%</b><i style="--w:.04"></i></div>
+              <div class="g-row"><span>hi</span><b>2%</b><i style="--w:.02"></i></div>
+            </div>
+            <div class="chips"><span>HELLO</span><span>THANKYOU</span></div>
+          </div>
+
+          <!-- 5. everyone reads it -->
+          <div class="sc sc-5">
+            <svg class="person" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><use href="#signer"/></svg>
+            <div class="pause"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/></svg><span>2 s</span></div>
+            <div class="said">Hello, thank you!</div>
+            <div class="voice"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>Spoken in the call</span><span class="bars"><i></i><i></i><i></i><i></i></span></div>
+            <div class="seen"><svg class="person" viewBox="0 0 200 150" preserveAspectRatio="xMidYMax slice"><use href="#friend"/></svg><span class="heart">&#128077;</span></div>
+          </div>
+
         </div>
-        <div class="s-words"><span>HELLO</span><span>THANKYOU</span></div>
-        <div class="s-sentence">Hello, thank you!</div>
-        <div class="s-voice"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>Speaking into the Meet mic</span></div>
-        <span class="s-label" id="stage-label">Camera</span>
       </div>
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     </div>
-    <ol class="how-steps">
-      <li data-step="1" data-label="Camera" class="is-on">
+
+    <ol class="how-steps" id="how-steps">
+      <span class="rail" aria-hidden="true"><span class="rail-fill"></span></span>
+      <li data-step="1" data-url="chrome://extensions" class="is-on">
         <span class="n">1</span>
-        <h3>Your camera</h3>
-        <p>Scribe reads the same webcam picture that Meet uses. You don't open any extra window.</p>
+        <h3>Add Scribe to Chrome</h3>
+        <p>Download the zip and unzip it. In <kbd>chrome://extensions</kbd>, turn on Developer mode, click <b>Load unpacked</b> and pick the folder. Pin the orange S so it sits in your toolbar.</p>
       </li>
-      <li data-step="2" data-label="Hands found">
+      <li data-step="2" data-url="chrome://extensions">
         <span class="n">2</span>
-        <h3>It finds your hands</h3>
-        <p>Google's MediaPipe tracks your hands, lips and shoulders. Scribe works with their positions, not the picture itself, which is why it runs on a normal laptop.</p>
+        <h3>Switch it on, once</h3>
+        <p>Click the S and turn on <b>Scribe in my Meet calls</b>. Allow the camera when Chrome asks. It stays on, so you only do this the first time.</p>
       </li>
-      <li data-step="3" data-label="Sign model">
+      <li data-step="3" data-url="meet.google.com">
         <span class="n">3</span>
-        <h3>One sign at a time</h3>
-        <p>Raise your hands above the signing line and a sign starts. Lower them and it ends. Scribe's own trained model picks which of 250 signs it was.</p>
+        <h3>Join your Meet call</h3>
+        <p>The Scribe panel appears by itself. Only you see it: your camera, your hand points and a green signing line. When it says <b>Ready</b>, you're set.</p>
       </li>
-      <li data-step="4" data-label="Sentence AI">
+      <li data-step="4" data-url="meet.google.com">
         <span class="n">4</span>
-        <h3>Words become a sentence</h3>
-        <p>Pause for two seconds. Chrome's built-in AI turns the signed words into natural English, right on your laptop.</p>
+        <h3>Sign above the line</h3>
+        <p>Raise your hands above the green line, sign one word, then lower them a little. Each word shows up as you go, with Scribe's top three guesses.</p>
       </li>
-      <li data-step="5" data-label="In the call">
+      <li data-step="5" data-url="meet.google.com">
         <span class="n">5</span>
-        <h3>Shown and spoken</h3>
-        <p>The sentence is drawn onto your outgoing video. Switch on the voice and a computer voice also says it into your microphone.</p>
+        <h3>Pause, and everyone reads it</h3>
+        <p>Stop for two seconds. Your words become an English sentence on your video, so everyone in the call can read it. Turn on the voice and it's spoken too.</p>
       </li>
     </ol>
   </div>
@@ -180,7 +254,7 @@
 <!-- 4. Sentences -->
 <section class="sentences" id="sentences">
   <div class="wrap">
-    <h2 class="sec-title reveal">Signed words in, real English out</h2>
+    <h2 class="sec-title split">Signed words in, real English out</h2>
     <p class="sec-lede reveal">ASL has its own grammar, so a word-by-word caption reads oddly. These are real results from our sentence test on a student laptop.</p>
     <ul class="pairs">
       <li class="reveal"><span class="signed">mom go store</span><span class="english">Mom is going to the store.</span></li>
@@ -196,7 +270,7 @@
 <section class="privacy">
   <div class="wrap privacy-grid">
     <div>
-      <h2 class="sec-title reveal">Your video never leaves your laptop</h2>
+      <h2 class="sec-title split">Your video never leaves your laptop</h2>
       <p class="sec-lede reveal">Scribe has no server. Meet gets your camera picture with the caption drawn on it, exactly like your normal video.</p>
     </div>
     <dl class="facts">
@@ -212,11 +286,12 @@
 <section class="results" id="results">
   <div class="wrap results-grid">
     <div>
-      <h2 class="sec-title reveal">Tested on people it had never seen</h2>
+      <h2 class="sec-title split">Tested on people it had never seen</h2>
       <p class="sec-lede reveal">We trained four kinds of model three times each and tested them on four signers left out of training. Scribe's hybrid model came out on top every time.</p>
     </div>
     <div>
       <div class="hero-num reveal">
+        <svg class="ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle class="ring-fill" cx="60" cy="60" r="54" pathLength="100"/></svg>
         <p class="num-row"><span class="num" data-count="68.7">68.7</span><span class="unit">%</span></p>
         <p>of signs right on the first guess, out of 250. The right sign is in the top five 86% of the time.</p>
       </div>
@@ -228,7 +303,7 @@
 <section class="install" id="install">
   <div class="wrap install-grid">
     <div class="install-head">
-      <h2 class="sec-title reveal">Install in two minutes</h2>
+      <h2 class="sec-title split">Install in two minutes</h2>
       <p class="sec-lede reveal">Scribe isn't in the Chrome Web Store yet, so you add it by hand.</p>
       <a class="btn btn-primary reveal" href="scribe-extension.zip" download>Download scribe-extension.zip</a>
       <p class="tiny reveal">Version <span data-version>0.6.1</span>. Chrome on Windows, Mac or Linux.</p>
@@ -238,8 +313,7 @@
       <li class="reveal">Open <kbd>chrome://extensions</kbd> and turn on <b>Developer mode</b>, top right.</li>
       <li class="reveal">Click <b>Load unpacked</b> and choose the <b>scribe-extension</b> folder.</li>
       <li class="reveal">Pin Scribe from the puzzle icon in the toolbar.</li>
-      <li class="reveal">Click Scribe, choose <b>Open live sign recognition</b>, allow the camera, then close that window.</li>
-      <li class="reveal">Join a Meet call, click Scribe and tick <b>Scribe in Meet</b>. Sign at chest height, then lower your hands and wait two seconds.</li>
+      <li class="reveal">Click the S, turn on <b>Scribe in my Meet calls</b> and allow the camera. Then join a call and sign.</li>
     </ol>
   </div>
 </section>
@@ -247,7 +321,7 @@
 <!-- 8. Questions -->
 <section class="faq" id="faq">
   <div class="wrap faq-grid">
-    <h2 class="sec-title reveal">Good to know</h2>
+    <h2 class="sec-title split">Good to know</h2>
     <div class="qa">
       <details class="reveal">
         <summary>Which signs does it understand?</summary>
@@ -274,7 +348,7 @@
   <div class="close-light" aria-hidden="true"></div>
   <div class="wrap close-inner">
     <img class="close-icon reveal" src="icon-512.png?v=s1" width="96" height="96" alt="Scribe icon">
-    <h2 class="close-title reveal">Bring your signs to the call.</h2>
+    <h2 class="close-title split">Bring your signs to the call.</h2>
     <div class="hero-actions reveal">
       <a class="btn btn-primary" href="scribe-extension.zip" download>Download for Chrome</a>
       <a class="btn btn-ghost" href="https://github.com/Sibi1406/Scribe">View the source code</a>
