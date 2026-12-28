@@ -40,19 +40,21 @@
   function show(s) {
     $("chipCaption").classList.toggle("on", !!s.burnOn);
     $("chipVoice").classList.toggle("on", !!s.voiceOn);
-    $("chipAi").classList.toggle("on", s.sentenceMode === "ai");
+    $("aiOn").checked = s.sentenceMode === "ai";
     $("thr").value = s.threshold; $("thrVal").textContent = s.threshold + "%";
   }
   chrome.storage.local.get(KEYS, (s) => { show(s); setMini(!!s.panelMini); });
   chrome.storage.onChanged.addListener((c) => { if (Object.keys(c).some((k) => k in KEYS)) chrome.storage.local.get(KEYS, show); });
   $("chipCaption").onclick = () => chrome.storage.local.get(KEYS, (s) => chrome.storage.local.set({ burnOn: !s.burnOn }));
   $("chipVoice").onclick = () => chrome.storage.local.get(KEYS, (s) => chrome.storage.local.set({ voiceOn: !s.voiceOn }));
-  $("chipAi").onclick = () => chrome.storage.local.get(KEYS, (s) => chrome.storage.local.set({ sentenceMode: s.sentenceMode === "ai" ? "rules" : "ai" }));
+  $("aiOn").onchange = (e) => chrome.storage.local.set({ sentenceMode: e.target.checked ? "ai" : "rules" });
+  // settings and tests stay out of the way until you ask for them
+  $("moreBtn").onclick = () => { const on = document.body.classList.toggle("showmore"); $("moreBtn").setAttribute("aria-expanded", on); $("moreBtn").textContent = on ? "Less" : "More"; if (on) $("logBtn").scrollIntoView({ block: "end" }); };
   $("thr").oninput = (e) => { $("thrVal").textContent = e.target.value + "%"; chrome.storage.local.set({ threshold: +e.target.value }); };
 
   $("logBtn").onclick = async () => {
     const { engineLog = [] } = await chrome.storage.local.get("engineLog");
-    const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), version: chrome.runtime.getManifest().version, log: engineLog }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), version: chrome.runtime.getManifest().version, log: engineLog, movements: window.scribeMovements ?? [] })], { type: "application/json" });
     Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `scribe_meet_log_${Date.now()}.json` }).click();
   };
 })();

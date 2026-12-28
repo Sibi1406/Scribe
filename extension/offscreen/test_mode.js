@@ -2,11 +2,16 @@
 //  1. Sign test     - each sign is asked for several times; is the word right, and how fast?
 //  2. Idle test     - 2 minutes of normal talking without signing; how many wrong captions appear?
 //  3. Sentence test - a few short sentences; is the sentence right, and how long until caption and voice?
+// ("all250" in the results = judged against every sign the model knows; the name is from the first 250-sign model.)
 // Results are kept in chrome.storage ("testResults") and can be downloaded as one JSON file.
+
+import { glossToWords, wordText } from "../common/sentence.js";
 
 export const TEST_SIGNS = ["hello", "thankyou", "please", "water", "drink", "tomorrow", "sleep", "think", "mom", "dad"];
 export const ROUNDS = 5;
 export const TEST_SENTENCES = [["hello", "mom"], ["please", "drink", "water"], ["thankyou", "dad"], ["mom", "sleep"], ["dad", "think"]];
+/** Used instead when the Meeting words are chosen. */
+export const MEETING_SENTENCES = [["nice", "meet", "you"], ["please", "help", "me"], ["good", "idea"], ["hello", "team"], ["thankyou", "team"]];
 const IDLE_MS = 120000;
 const SIGN_WAIT_MS = 8000;      // no sign seen within this time = "missed"
 const SENTENCE_WAIT_MS = 45000; // give up on a sentence after this
@@ -75,10 +80,10 @@ export class Tester {
     if (!this.queue.length) return this.finish();
     this.want = this.queue.shift();
     this.askedAt = null; this.readyAt = now();
-    this.say(`Get ready: ${this.want.toUpperCase()}`, `${this.done + 1} of ${this.total}. Hands down first.`);
+    this.say(`Get ready: ${wordText(this.want).toUpperCase()}`, `${this.done + 1} of ${this.total}. Hands down first.`);
     this.timer = setTimeout(() => {
       this.askedAt = now();
-      this.say(`Sign ${this.want.toUpperCase()} now`, `${this.done + 1} of ${this.total}. Then drop your hands or hold still.`);
+      this.say(`Sign ${wordText(this.want).toUpperCase()} now`, `${this.done + 1} of ${this.total}. Then drop your hands or hold still.`);
       this.timer = setTimeout(() => this.recordSign(null), SIGN_WAIT_MS);
     }, 2000);
   }
@@ -86,15 +91,15 @@ export class Tester {
     clearTimeout(this.timer);
     this.readyAt = null;
     const i = this.info();
-    const r = { want: this.want, got: g?.word ?? null, conf: g?.conf ?? null, top3: g?.top3 ?? [], used: g ? g.conf >= i.threshold : false,
+    const r = { want: this.want, got: g?.word ?? null, conf: g?.conf ?? null, top3: g?.top3 ?? [], used: g ? g.used ?? g.conf >= i.threshold : false,
       reason: g?.reason ?? "missed", frames: g?.frames ?? 0, part: g?.part ?? null, signMs: g?.signMs ?? null,
       mySigns: i.mySigns, threshold: i.threshold,
-      // the same try judged both ways: all 250 signs / word list only
+      // the same try judged both ways: all signs / word list only
       ways: g ? { all250: g.base, ...g.others } : null,
       delayMs: g?.delayMs ?? null, modelMs: g?.modelMs ?? null, fps: i.fps, mpMs: i.mpMs, at: new Date().toISOString() };
     this.results.signs.push(r); this.done++; this.save();
     const ok = r.got === r.want && r.used;
-    this.say(ok ? `✓ ${r.want}` : r.got ? `✗ saw ${r.got}` : "✗ nothing seen", r.got ? `${Math.round(r.conf * 100)}% sure` : "Try a bit slower next time");
+    this.say(ok ? `✓ ${wordText(r.want)}` : r.got ? `✗ saw ${wordText(r.got)}` : "✗ nothing seen", r.got ? `${Math.round(r.conf * 100)}% sure` : "Try a bit slower next time");
     this.timer = setTimeout(() => this.nextSign(), 1500);
   }
 
@@ -121,8 +126,8 @@ export class Tester {
   startSentences() {
     this.mode = "sentences";
     const list = this.info().myList;
-    this.sq = TEST_SENTENCES.filter((s) => !list || s.every((w) => list.includes(w)));
-    if (!this.sq.length) { this.mode = null; this.$("tSummary").textContent = `Add these signs to My signs first: ${[...new Set(TEST_SENTENCES.flat())].join(", ")}`; return; }
+    this.sq = [...TEST_SENTENCES, ...MEETING_SENTENCES].filter((s) => !list || s.every((w) => list.includes(w))).slice(0, 5);
+    if (!this.sq.length) { this.mode = null; this.$("tSummary").textContent = `Add these signs to My list first: ${[...new Set(TEST_SENTENCES.flat())].join(", ")}`; return; }
     this.nSent = this.sq.length; this.results.sentences = [];
     this.render(); this.nextSentence();
   }
@@ -133,7 +138,7 @@ export class Tester {
     const want = this.sq.shift();
     this.e.clearWords(); this.e.setCaption("");
     this.cur = { want, words: [], sentence: null, by: null, ai: null, lastWordAt: null, sentenceAt: null, aiMs: null, voiceMadeAt: null, voicePlayedAt: null, voiceReport: null, startedAt: now() };
-    this.say(want.join("  ").toUpperCase(), `Sentence ${this.nSent - this.sq.length} of ${this.nSent}. Sign the words one by one, drop your hands after each, then wait.`);
+    this.say(glossToWords(want).join("  ").toUpperCase(), `Sentence ${this.nSent - this.sq.length} of ${this.nSent}. Sign the words one by one, drop your hands after each, then wait.`);
     this.timer = setTimeout(() => this.recordSentence(), SENTENCE_WAIT_MS);
   }
   recordSentence() {
@@ -148,7 +153,7 @@ export class Tester {
       voiceAfterSentenceMs: ms(c.sentenceAt, c.voicePlayedAt), voiceReport: c.voiceReport, voiceOn: i.voiceOn, sentenceMode: i.sentenceMode,
       fps: i.fps, at: new Date().toISOString() });
     this.save();
-    this.say(c.sentence ? `“${c.sentence}”` : "No sentence came", c.sentence ? `from: ${c.words.join(" ")}` : `words seen: ${c.words.join(" ") || "none"}`);
+    this.say(c.sentence ? `“${c.sentence}”` : "No sentence came", c.sentence ? `from: ${glossToWords(c.words).join(" ")}` : `words seen: ${glossToWords(c.words).join(" ") || "none"}`);
     this.timer = setTimeout(() => this.nextSentence(), 2500);
   }
 
@@ -157,7 +162,7 @@ export class Tester {
   onGuess(g) {
     // a sign that started after this word was shown counts (also if you started during "Get ready")
     if (this.mode === "signs" && this.readyAt != null && g.startT >= this.readyAt + 300) this.recordSign(g);
-    if (this.mode === "idle") this.results.idle.pieces.push({ word: g.word, conf: g.conf, used: g.conf >= this.info().threshold, reason: g.reason, base: g.base, mySigns: this.info().mySigns, at: Math.round(now() - this.idleStart) });
+    if (this.mode === "idle") this.results.idle.pieces.push({ word: g.word, conf: g.conf, used: g.used ?? g.conf >= this.info().threshold, reason: g.reason, base: g.base, mySigns: this.info().mySigns, at: Math.round(now() - this.idleStart) });
   }
   /** a word was added to the sentence (sentence test only) */
   onWord(word, t) { if (this.mode === "sentences" && this.cur) { this.cur.words.push(word); this.cur.lastWordAt = t; } }
@@ -227,7 +232,7 @@ export class Tester {
     const L = [];
     if (sm.signs) L.push(`Sign test: ${sm.signs.rightPct}% right (${sm.signs.tries} tries), delay ${sm.signs.delayMsMedian ?? "-"} ms`);
     const W = sm.signs?.ways;
-    if (W?.list) L.push(`Same tries: all 250 signs ${W.all250.rightPct}%, my list ${W.list.rightPct}%`);
+    if (W?.list) L.push(`Same tries: all signs ${W.all250.rightPct}%, my list ${W.list.rightPct}%`);
     if (sm.idle) L.push(`Idle test: ${sm.idle.wrongWords} wrong words in ${sm.idle.minutes} min`);
     if (sm.sentences) L.push(`Sentence test: ${sm.sentences.allWordsRightPct}% all words right, caption ${sm.sentences.captionAfterLastWordMsMedian ?? "-"} ms after last word`);
     this.$("tSummary").textContent = L.join("\n") || "No results yet.";
@@ -235,7 +240,7 @@ export class Tester {
   download() {
     const i = this.info();
     const data = { what: "Scribe week 7 test results", at: new Date().toISOString(), version: i.version,
-      settings: { threshold: i.threshold, sentenceMode: i.sentenceMode, voiceOn: i.voiceOn, mySigns: i.mySigns, myList: i.myList, delegate: i.delegate, camera: i.camera },
+      settings: { threshold: i.threshold, sentenceMode: i.sentenceMode, voiceOn: i.voiceOn, mySigns: i.mySigns, myList: i.myList, flowing: i.flowing, delegate: i.delegate, camera: i.camera },
       summary: this.summary(), ...this.results };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `scribe_week7_results_${Date.now()}.json` }).click();

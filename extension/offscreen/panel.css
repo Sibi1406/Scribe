@@ -20,6 +20,7 @@ canvas#view{display:block;width:100%;height:100%}
 .hint:empty{display:none}
 .caption{background:#fff;border:1.5px solid #E9DFD6;border-radius:10px;padding:8px 10px;min-height:58px}
 .words{font-weight:700;letter-spacing:.3px;color:var(--muted);font-size:12px;text-transform:uppercase}
+.words i{font-style:normal;opacity:.5}
 .sentence{font-size:16px;font-weight:700;margin-top:3px}
 .sentence:empty{display:none}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -45,7 +46,7 @@ body.mini .dot{position:absolute;left:38px;top:9px;margin:0;width:10px;height:10
 /* week 7 test mode */
 .test{display:none}
 body.testing .test{display:flex;flex-direction:column;gap:8px}
-body.testing .caption,body.testing .chips,body.testing .body>.sure,body.testing .body>.actions{display:none}
+body.testing :is(.caption,.which,#whichNote,.chips,.more,.body>.actions){display:none}
 #tMenu{display:flex;flex-direction:column;gap:6px}
 #tMenu[hidden],#tRun[hidden]{display:none}
 .tTitle{font-size:14px}
@@ -64,12 +65,27 @@ body.testing .caption,body.testing .chips,body.testing .body>.sure,body.testing 
 /* my signs */
 .mine{display:none}
 body.mysigns .mine{display:flex;flex-direction:column;gap:7px}
-body.mysigns .caption,body.mysigns .chips,body.mysigns .body>.sure,body.mysigns .body>.actions{display:none}
+body.mysigns :is(.caption,.which,#whichNote,.chips,.more,.body>.actions){display:none}
 .mSwitch{display:flex;gap:7px;align-items:center;font-weight:600;cursor:pointer}
 .mSwitch input{accent-color:var(--orange);width:16px;height:16px;margin:0}
 .signs{display:flex;flex-wrap:wrap;gap:5px;max-height:92px;overflow:auto}
 .sign{border:1.5px solid #D9CCC2;background:#fff;border-radius:7px;padding:2px 7px;font:600 12px "Segoe UI",system-ui;color:var(--ink);cursor:pointer}
 .sign::after{content:" ×";color:var(--muted)}
 #mAdd{flex:1;min-width:0;border:1.5px solid #D9CCC2;border-radius:10px;padding:6px 9px;font:13px "Segoe UI",system-ui;color:var(--ink);background:#fff}
+#mReady{border:1.5px solid #D9CCC2;border-radius:10px;padding:6px 7px;font:13px "Segoe UI",system-ui;color:var(--ink);background:#fff}
 .mMsg{color:var(--ink);font-weight:600;font-size:12px}
 .mMsg:empty{display:none}
+/* which signs: one row of three choices */
+.which{display:flex;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;flex:none}
+.which button{flex:1;border:0;border-left:1.5px solid var(--ink);background:#fff;padding:7px 0;font:700 12.5px "Segoe UI",system-ui;color:var(--ink);cursor:pointer}
+.which button:first-child{border-left:0}
+.which button:hover{background:var(--peach)}
+.which button[aria-checked=true]{background:var(--ink);color:#fff}
+.note{color:var(--muted);font-size:12px;margin-top:-4px}
+.chips .chip{flex:1;border-radius:10px;padding:7px 0}
+.btn.small{flex:.7}
+/* settings and tests */
+.more{display:none}
+body.showmore .more{display:flex;flex-direction:column;gap:9px;border-top:1.5px dashed #E0D4CA;padding-top:10px}
+body:not(.showmore):not(.testing) :is(.fps,.think){display:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #FF8A4C88;outline-offset:1px}

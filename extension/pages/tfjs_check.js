@@ -47,7 +47,7 @@ document.getElementById("run").onclick = async () => {
                               : "\nRESULT: FAIL - see messages above.");
     try {
       const info = await (await fetch("../model/model_info.json")).json();
-      log(`Model: ${info.model}, seed ${info.seed}, test accuracy ${info.test_acc}% (trained, week 4 winner).`);
+      log(`Model: ${info.model}, seed ${info.seed}, test accuracy ${info.test_acc}% (trained).`);
     } catch { log("Note: no model_info.json, so this is the untrained test model."); }
   } catch (e) { log("Error: " + e.message); console.error(e); }
 };

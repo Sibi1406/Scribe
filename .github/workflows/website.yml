@@ -24,11 +24,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Make scribe-extension.zip
+      - name: Copy the site and the extension
         run: |
           mkdir -p _site
           cp -r website/. _site/
           cp -r extension scribe-extension
+
+      # The trained models are kept out of git. They live in a GitHub release and are added to the download here.
+      - name: Add the trained models from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODELS_TAG: models-1
+        run: |
+          gh release download "$MODELS_TAG" --repo "${{ github.repository }}" --pattern scribe-models.zip --dir /tmp
+          rm -rf scribe-extension/model scribe-extension/model_flow
+          unzip -q /tmp/scribe-models.zip -d scribe-extension
+          ls scribe-extension/model scribe-extension/model_flow
+
+      - name: Make scribe-extension.zip
+        run: |
           zip -r -q _site/scribe-extension.zip scribe-extension
           ls -lh _site/scribe-extension.zip
 

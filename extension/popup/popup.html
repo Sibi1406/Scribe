@@ -39,7 +39,7 @@
  <main>
   <div class="card big">
    <div class="row">
-    <div class="t"><b>Scribe in my Meet calls</b><span>Starts when you join a call, stops when you leave</span></div>
+    <div class="t"><b>Scribe in my video calls</b><span>Starts when you join a call, stops when you leave</span></div>
     <label class="switch"><input type="checkbox" id="scribeOn"><i></i></label>
    </div>
    <div id="status">Off</div>
@@ -48,9 +48,15 @@
   <div class="card list">
    <div class="row"><div class="t"><b>Caption on my video</b><span>Everyone in the call sees it</span></div>
     <label class="switch"><input type="checkbox" id="burnOn"><i></i></label></div>
-   <div class="row"><div class="t"><b>Speak the sentence</b><span>Into your Meet mic. Keep the mic unmuted</span></div>
+   <div class="row"><div class="t"><b>Speak the sentence</b><span>Turn on your mic in the call so others hear it</span></div>
     <label class="switch"><input type="checkbox" id="voiceOn"><i></i></label></div>
-   <div class="row"><div class="t"><b>Let me hear the voice too</b><span>For testing: also plays on your laptop (Meet never plays your own mic back)</span></div>
+  </div>
+
+  <p class="note">Works in Google Meet, Microsoft Teams and Zoom when you join in the browser, not in their apps. If the caption looks backwards to you, others still see it the right way round.</p>
+  <button id="camera">Allow camera</button>
+  <details class="card"><summary>More settings</summary>
+   <div class="list">
+   <div class="row"><div class="t"><b>Let me hear the voice too</b><span>For testing: also plays on your laptop (calls never play your own mic back)</span></div>
     <label class="switch"><input type="checkbox" id="voiceHear"><i></i></label></div>
    <select id="voiceMode">
     <option value="mix">My mic + Scribe voice</option>
@@ -65,19 +71,16 @@
     <input type="range" id="threshold" min="20" max="90" step="5">
     <p class="note">Wrong words? Move right. Missing words? Move left.</p>
    </div>
-  </div>
-
-  <div class="two">
-   <button id="camera">Allow camera</button>
-   <button id="getLog">Download log</button>
-  </div>
+    <button id="getLog">Save log</button>
+   </div>
+  </details>
   <details><summary>Checks and test tools</summary>
    <div class="list">
     <button id="sentence">Sentence AI check</button>
     <button id="live">Live sign recognition (test window)</button>
     <button id="voice">Voice check</button>
     <input type="text" id="caption" maxlength="80" placeholder="Type a caption by hand">
-    <button id="say">Say the saved voice clip in Meet</button>
+    <button id="say">Say the saved voice clip in the call</button>
     <button id="landmarks">Landmark check</button>
     <button id="tfjs">TF.js model check</button>
    </div>

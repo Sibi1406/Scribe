@@ -3,6 +3,8 @@
 - `meet_stress_test.mjs`: loads the extension in Chrome with a fake camera and a stand-in Meet page, then checks
   joining/leaving a call, camera off/on, device switch, two Meet tabs, switching Scribe off/on mid-call,
   small windows, page reload, long word runs and voice errors. Run: `node tests/meet_stress_test.mjs`.
+- `sites_test.mjs [extension folder] [site]`: joins, captions, voice and leaving on pretend pages built like Teams (call in the page), Zoom
+  (call in a frame, strict security headers) and a site that forbids the panel to use the camera. The real sites need a check by hand.
 - `replay_test.mjs <scribe_test_pack.json.gz> [cfg-json] [options-json]`: plays real test-person sign clips
   (made by `notebooks/week6_test_pack.ipynb` on Kaggle) into the live recogniser (`extension/pages/replay_test.html`)
   at 30/15/10/7 fps, with hands dropped or held still between signs and 3 signs in a row.
@@ -37,3 +39,4 @@ The same clips cut perfectly by hand: 58.7% (7 fps), 60.8% (10 fps). Kaggle clip
 The word list gives the gain. Teaching Scribe one example per sign added nothing measurable, so it was removed in v0.7.1
 (its code and the two scoring scripts are in the git history, commit fb55c72). The cutter settings, the score mix
 and the calibration were tuned on these same clips, so all numbers in this file are optimistic for new people.
+- `flowing_test.mjs <extension folder with model_flow/> <streams.json> [sentences]`: words signed one after another, in a pretend Meet call. The hand points are made from ASL Citizen videos, which may not be shared, so they are not in this repository.

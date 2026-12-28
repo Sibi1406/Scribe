@@ -1,4 +1,6 @@
-// Runs in the extension's own (isolated) world on meet.google.com.
+// Runs in the extension's own (isolated) world on the meeting sites in manifest.json, in every frame of the page.
+// The Scribe panel lives in the page itself (the top frame). Zoom's meeting is in a frame inside the page: there this
+// file only passes messages between page_hook.js and the top frame.
 // It reads the popup settings from chrome.storage and passes them to page_hook.js,
 // which runs inside the page itself and cannot read chrome.storage.
 const DEFAULTS = { burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", voiceHear: false };
@@ -19,7 +21,8 @@ function sendClip() {
 
 chrome.storage.local.get(DEFAULTS, send);
 chrome.storage.onChanged.addListener((changes) => {
-  if (changes.voiceSay) return sendClip();
+  // only the frame that is in the call speaks (other tabs and frames of meeting sites may be open too)
+  if (changes.voiceSay) return liveHere ? sendClip() : undefined;
   // only resend settings when one of them changed (the engine writes its status often)
   if (!Object.keys(changes).some((k) => k in DEFAULTS)) return;
   chrome.storage.local.get(DEFAULTS, send);
@@ -35,12 +38,12 @@ window.addEventListener("message", (e) => {
   }
 });
 
-// ---- week 6: the Scribe panel (engine + controls) floats over Meet while you are in a call.
-// It starts when Meet opens your camera/mic and goes away by itself when you leave the call.
+// ---- week 6: the Scribe panel (engine + controls) floats over the meeting page while you are in a call.
+// It starts when the site opens your camera/mic and goes away by itself when you leave the call.
 // (A hidden background page was slowed down by Chrome until it froze; a visible tab is not.)
 const PANEL = { w: 288, h: 468, miniW: 66, miniH: 52 };
 let box = null, inCall = false, leaveTimer = null, pos = null, mini = false;
-// Only one Meet tab may use Scribe at a time (one camera reader, one caption). The newest call wins.
+// Only one meeting tab may use Scribe at a time (one camera reader, one caption). The newest call wins.
 const TAB_ID = Math.random().toString(36).slice(2);
 let owner = null;
 
@@ -56,7 +59,7 @@ function place() {
 }
 
 function syncEngine({ scribeOn, camera, delegate, panelPos, panelMini, engineOwner }) {
-  if (window !== window.top) return;
+  if (!TOP) return;
   owner = engineOwner;
   if (scribeOn && inCall && !owner) { chrome.storage.local.set({ engineOwner: TAB_ID }); return; } // claim, then sync again
   if (!scribeOn || !inCall || owner !== TAB_ID) {
@@ -89,20 +92,58 @@ chrome.storage.onChanged.addListener((c) => {
 });
 addEventListener("resize", place);
 
+// ---- which frames of this page use the camera or mic
+const TOP = window === window.top;
+let liveHere = 0;               // tracks used by this frame
+const liveFrames = new Map();   // top frame only: window of the frame -> tracks it uses
+let pictureFor = null;          // top frame only: the frame that was last asked for a camera picture
+const inPage = (w) => { for (; w; w = w.parent) { if (w === window) return true; if (w === w.parent) return false; } return false; };
+if (TOP) setInterval(() => { // a frame that was removed can't say that its call ended
+  for (const [w, n] of liveFrames) if (n && w.closed) callNews(w, 0);
+}, 1000);
+else addEventListener("pagehide", () => window.top.postMessage({ scribeFrame: "call", live: 0 }, "*"));
+
 window.addEventListener("message", (e) => {
-  // call started / ended (from page_hook.js)
-  if (e.source === window && e.data?.source === "scribe-page" && e.data.type === "call") {
-    clearTimeout(leaveTimer);
-    if (e.data.live > 0) {
-      // a newly joined call takes Scribe over from any other Meet tab
-      if (!inCall) { inCall = true; chrome.storage.local.set({ engineOwner: TAB_ID }); }
+  const d = e.data;
+  if (e.source === window && d?.source === "scribe-page") {
+    if (d.type === "call") {
+      liveHere = d.live;
+      if (TOP) callNews(window, d.live); else window.top.postMessage({ scribeFrame: "call", live: d.live }, "*");
     }
-    // wait a moment: Meet briefly stops the camera when you switch cameras
-    else leaveTimer = setTimeout(() => { inCall = false; release(); startEngine(); }, 3000);
+    if (d.type === "picture") {
+      if (TOP) box?.contentWindow?.postMessage({ scribePicture: d.picture }, "*", [d.picture]);
+      else window.top.postMessage({ scribeFrame: "picture", picture: d.picture }, "*", [d.picture]);
+    }
+  } else if (TOP && e.source !== window && d?.scribeFrame && inPage(e.source)) { // from bridge.js in a frame
+    if (d.scribeFrame === "call") callNews(e.source, Number(d.live) || 0);
+    if (d.scribeFrame === "picture" && e.source === pictureFor && d.picture instanceof ImageBitmap)
+      box?.contentWindow?.postMessage({ scribePicture: d.picture }, "*", [d.picture]);
+  } else if (!TOP && e.source === window.top && d?.scribeAsk === "picture") askPicture(d.width);
+});
+const askPicture = (width) => window.postMessage({ source: "scribe-ext", type: "wantPicture", width }, "*");
+// The panel is ready for the next camera picture: ask the frame that is in the call.
+function panelWantsPicture(width) {
+  pictureFor = [...liveFrames].find(([, n]) => n > 0)?.[0] ?? null;
+  if (pictureFor === window) askPicture(width);
+  else pictureFor?.postMessage({ scribeAsk: "picture", width }, "*");
+}
+
+function callNews(frame, tracks) {
+  if (tracks) liveFrames.set(frame, tracks); else liveFrames.delete(frame);
+  clearTimeout(leaveTimer);
+  if (liveFrames.size) {
+    // a newly joined call takes Scribe over from any other meeting tab
+    if (!inCall) { inCall = true; chrome.storage.local.set({ engineOwner: TAB_ID }); }
   }
+  // wait a moment: sites briefly stop the camera when you switch cameras
+  else leaveTimer = setTimeout(() => { inCall = false; release(); startEngine(); }, 3000);
+}
+
+window.addEventListener("message", (e) => {
   // the panel asks to be moved or minimised
   if (box && e.source === box.contentWindow && e.data?.scribePanel) {
     const m = e.data.scribePanel;
+    if (m === "picture") panelWantsPicture(e.data.width);
     if (m === "dragStart") startOverlay(e.data.gx, e.data.gy);
     if (m === "drag") { if (!mini) pos.x += e.data.dx; pos.y += e.data.dy; place(); }
     if (m === "dragEnd") { endOverlay(); chrome.storage.local.set({ panelPos: pos }); }
