@@ -25,6 +25,7 @@ const S = {               // settings (from the popup, chrome.storage)
   voiceOn: false, camera: "640x480", delegate: "CPU",
   // the hands are down: how long until the words become a sentence (many words = the sentence is probably complete)
   pauseMs: 2500, longPauseMs: 1000, longWords: 3,
+  captionMs: 5000, captionWordMs: 400, // how long a sentence stays on the video: 5 s + 0.4 s for every word
   idleMs: 4000,          // the hands are still up, but no new word for this long: make the sentence too
   flowing: true,         // read words one after another without a pause (needs the flowing model)
 };
@@ -52,7 +53,14 @@ function publish(force = false) {
 }
 const median = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
 
-function setCaption(text) { store.set({ caption: text }); }
+/** The caption on the video that everyone in the call sees: only finished sentences. The guessed words stay in Scribe's panel.
+ *  A sentence stays long enough to read it, then it goes away. */
+let captionTimer = null;
+function setCaption(text) {
+  clearTimeout(captionTimer); captionTimer = null;
+  store.set({ caption: text });
+  if (text) captionTimer = setTimeout(() => setCaption(""), S.captionMs + S.captionWordMs * text.split(/\s+/).length);
+}
 
 // ------------------------------------------------------------------ start
 async function start() {
@@ -306,7 +314,6 @@ function gotSign({ word, conf, top3: best3, options, base, others, frames, handF
   st.lastWord = `${now ?? word} (${(conf * 100).toFixed(0)}%)`;
   engineLog[engineLog.length - 1].words = st.words.join(" "); // all words so far, after the neighbour check
   lastWordT = performance.now();
-  setCaption(st.words.length ? glossToWords(st.words).join(" ").toUpperCase() + " …" : "");
   publish(true);
   clearTimeout(sentenceTimer);
   sentenceTimer = null;

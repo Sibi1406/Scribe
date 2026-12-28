@@ -30,6 +30,8 @@ const sign = (list) => f.evaluate(async (list) => {
   return { steps, words: e.st.words.join(" "), sentence: e.st.sentence, after: Math.round(performance.now() - last) };
 }, list);
 
+// everything that is ever put on the video
+await pop.evaluate(() => { window.shown = []; chrome.storage.onChanged.addListener((c) => { if (c.caption) shown.push(c.caption.newValue); }); });
 let r = await sign([[["college", 0.3], ["internet", 0.03], ["nice", 0.02]], [["meet", 0.35], ["where", 0.02]], [["you", 0.6]]]);
 check("a neighbour corrects an earlier word", r.words === "nice meet you", r.steps.join(" > "));
 check("3 words: the sentence comes about 1 s after the last one", r.sentence && r.after > 900 && r.after < 1500, `${r.after} ms: ${r.sentence}`);
@@ -56,6 +58,20 @@ const gap = await f.evaluate(async () => {
   return { filled: frames.map((p) => +p[68][0].toFixed(2)), other: Number.isNaN(frames[1][40][0]), far: Number.isNaN(far[1][68][0]) };
 });
 check("a hand that is lost for a moment is filled in, a longer gap is not", gap.filled.join() === "0.1,0.2,0.3,0.4" && gap.other && gap.far, gap.filled.join(" "));
+
+// the call sees only the finished sentence, and it goes away after a while. The guessed words are in the panel only.
+await pop.evaluate(() => { shown.length = 0; }); await f.evaluate(() => { __scribeEngine.S.captionMs = 700; __scribeEngine.S.captionWordMs = 100; });
+r = await sign([[["please", 0.9]], [["help", 0.8]], [["me", 0.9]]]); await pop.waitForTimeout(300);
+const panel = await f.evaluate(() => [document.getElementById("words").textContent, document.getElementById("sentence").textContent]), atOnce = await pop.evaluate(() => [...shown]); await pop.waitForTimeout(1400);
+const all = await pop.evaluate(() => [...shown]);
+check("only the finished sentence goes on the video", atOnce.length === 1 && atOnce[0] === r.sentence, JSON.stringify(atOnce));
+check("the panel shows the words and the sentence", /please help me/i.test(panel[0]) && panel[1] === r.sentence, panel.join(" | "));
+check("the sentence leaves the video after a while", all.length === 2 && all[1] === "", JSON.stringify(all));
+await f.evaluate(() => { __scribeEngine.S.captionMs = 1500; __scribeEngine.S.captionWordMs = 0; });
+await sign([[["hello", 0.9]], [["friend", 0.9]], [["good", 0.9]]]); await pop.evaluate(() => { shown.length = 0; });
+await f.evaluate(() => { __scribeEngine.S.longPauseMs = 800; }); r = await sign([[["please", 0.9]], [["help", 0.8]], [["me", 0.9]]]); await pop.waitForTimeout(900);
+const next = await pop.evaluate(() => [...shown]); check("a new sentence is not cleared by the old one's timer", next.at(-1) === r.sentence, JSON.stringify(next));
+await f.evaluate(() => { __scribeEngine.S.longPauseMs = 1000; });
 
 // the hands stay up and keep moving, but no new word comes: the sentence still comes
 r = await f.evaluate(async () => {
