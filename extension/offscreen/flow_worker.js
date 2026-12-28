@@ -1,5 +1,5 @@
 // Runs the flowing model in its own thread, so the camera pictures and MediaPipe are not slowed down.
-// Messages in:  {type: "load"} | {type: "start", id, settings} | {type: "frame", id, points, up} | {type: "end", id}
+// Messages in:  {type: "load"} | {type: "start", id, settings} | {type: "frame", id, points, up, t} | {type: "end", id}
 // Messages out: {type: "ready", info} | {type: "word", id, word} | {type: "end", id, guess, skipped} | {type: "error", message}
 importScripts("../lib/tfjs/tf.es2017.min.js", "../lib/tfjs/tf-backend-wasm.es2017.min.js");
 const base = new URL("..", self.location.href).href;
@@ -35,7 +35,7 @@ async function handle(m) {
   if (m.type === "frame") {
     const skip = --waiting >= MAX_BEHIND;
     if (skip) skipped++;
-    for (const w of await reader.push(unpack(m.points), m.up, skip)) postMessage({ type: "word", id: m.id, word: plain(w) });
+    for (const w of await reader.push(unpack(m.points), m.up, m.t, skip)) postMessage({ type: "word", id: m.id, word: plain(w) });
   }
   if (m.type === "end") {
     const { words, guess } = reader.finish();

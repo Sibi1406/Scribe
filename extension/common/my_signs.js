@@ -4,13 +4,16 @@
 // How sure = sigmoid(a * log(model score) + b). Calibrated on the 750 Kaggle test-person clips.
 const SURE = [1.26, 4];
 /** The same for the short windows of flowing signing. Stricter, because a movement has many windows that fit no sign. */
-export const windowSure = (p) => 1 / (1 + Math.exp(-(1.26 * Math.log(p + 1e-6) + 2.5)));
+export const windowSure = (p) => 1 / (1 + Math.exp(-(1.26 * Math.log(p + 1e-6) + 2)));
 export const MAX_SIGNS = 30;
 export const DEFAULT_LIST = ["hello", "thankyou", "please", "water", "drink", "tomorrow", "sleep", "think", "mom", "dad"];
-/** Ready-made lists for the panel (at most MAX_SIGNS each). Signs this model doesn't know are left out. */
+/** The built-in "Meeting" list: the words people need in a call. Signs this model doesn't know are left out. */
+export const MEETING = ["hello", "nice", "meet", "you", "me", "minemy", "name", "welcome", "good", "today", "tomorrow", "weus", "team", "project", "work", "meeting",
+  "idea", "problem", "understand", "know", "agree", "disagree", "help", "need", "want", "share", "sorry", "thankyou", "please", "yes", "no", "what", "when", "how",
+  "ready", "start", "finish", "plan", "change", "again"];
+/** Ready-made lists for "My list" (at most MAX_SIGNS each). */
 export const READY_LISTS = {
-  "Meeting words": ["hello", "nice", "meet", "you", "minemy", "name", "welcome", "good", "today", "weus", "team", "project", "work", "meeting", "idea",
-    "problem", "understand", "agree", "disagree", "help", "need", "share", "sorry", "thankyou", "please", "yes", "no", "ready", "start", "finish"],
+  "Meeting words": MEETING.filter((s) => !["me", "tomorrow", "know", "want", "what", "when", "how", "plan", "change", "again"].includes(s)),
   "10 test signs": DEFAULT_LIST,
 };
 

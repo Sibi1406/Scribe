@@ -1,6 +1,6 @@
-// "My signs" screen of the panel: choose a short list of signs and switch it on or off.
-// Saved in chrome.storage.local ("mySigns"): {on, list}. Never uploaded.
-import { DEFAULT_LIST, MAX_SIGNS, READY_LISTS, buildMine } from "../common/my_signs.js";
+// Which signs Scribe looks for: the built-in Meeting list, your own list, or every sign it knows.
+// Saved in chrome.storage.local ("mySigns"): {use: "meeting" | "list" | "all", list}. Never uploaded.
+import { DEFAULT_LIST, MAX_SIGNS, MEETING, READY_LISTS, buildMine } from "../common/my_signs.js";
 import { wordText } from "../common/sentence.js";
 
 const $ = (id) => document.getElementById(id);
@@ -8,11 +8,11 @@ const $ = (id) => document.getElementById(id);
 export class MySigns {
   /** isTesting() = true while a week 7 test is running (the list can't be opened then) */
   constructor(isTesting) {
-    this.data = { on: false, list: [...DEFAULT_LIST] };
+    this.data = { use: "meeting", list: [...DEFAULT_LIST] };
     this.nameToId = {}; this.names = []; this.mine = null;
-    $("mOpen").onclick = () => { if (!isTesting()) { document.body.classList.add("mysigns"); this.render(); } };
+    $("mOpen").onclick = () => { if (!isTesting()) { this.use("list"); document.body.classList.add("mysigns"); this.render(); } };
     $("mClose").onclick = () => document.body.classList.remove("mysigns");
-    $("mOn").onchange = (e) => { this.data.on = e.target.checked; this.save(); };
+    for (const b of document.querySelectorAll(".which button")) b.onclick = () => this.use(b.dataset.use);
     $("mReady").onchange = (e) => { if (e.target.value) this.useReady(e.target.value); e.target.value = ""; };
     $("mForm").onsubmit = (e) => { e.preventDefault(); this.add($("mAdd").value); };
   }
@@ -23,19 +23,20 @@ export class MySigns {
     $("mReady").replaceChildren(new Option("Use a ready-made list…", ""), ...Object.keys(READY_LISTS)
       .filter((k) => READY_LISTS[k].filter((s) => s in this.nameToId).length >= 2).map((k) => new Option(k, k)));
     const { mySigns } = await chrome.storage.local.get("mySigns");
-    if (mySigns) this.data = { on: !!mySigns.on, list: mySigns.list ?? this.data.list };
-    if (mySigns && "taught" in mySigns) this.save(); // v0.7.0 also saved examples of your own signing: delete them
+    if (mySigns) this.data = { use: mySigns.use ?? (mySigns.on ? "list" : "meeting"), list: mySigns.list ?? this.data.list };
+    if (mySigns && !mySigns.use) this.save(); // saved by an older version (v0.7.0 also kept examples of your own signing: this deletes them)
     else this.refresh();
   }
   refresh() {
-    const list = buildMine(this.data.list, this.nameToId);
-    this.mine = this.data.on ? list : null;
+    const list = buildMine(this.data.use === "meeting" ? MEETING : this.data.list, this.nameToId);
+    this.mine = this.data.use === "all" ? null : list;
     this.variants = { list }; // the sign test also judges every try with the list, whatever is switched on (see test_mode.js)
     this.render();
   }
   save() { chrome.storage.local.set({ mySigns: this.data }); this.refresh(); }
-  /** "off" (all signs) | "list" */
-  get mode() { return this.mine ? "list" : "off"; }
+  /** "meeting" | "list" | "off" (all signs) */
+  get mode() { return this.mine ? this.data.use : "off"; }
+  use(which) { this.data.use = which; this.save(); }
 
   add(text) {
     const n = text.trim().toLowerCase().replace(/\s+/g, "");
@@ -57,8 +58,9 @@ export class MySigns {
   }
 
   render() {
-    $("mOpen").classList.toggle("on", !!this.mine);
-    $("mOn").checked = this.data.on;
+    for (const b of document.querySelectorAll(".which button")) b.setAttribute("aria-checked", b.dataset.use === this.data.use);
+    $("whichNote").textContent = { meeting: `${this.mine?.names.length ?? 0} words for calls, like nice, meet, you, help`, list: `Only your ${this.mine?.names.length ?? 0} signs`,
+      all: `All ${this.names.length} signs. More mistakes.` }[this.data.use];
     $("mList").replaceChildren(...this.data.list.map((s) => {
       const b = Object.assign(document.createElement("button"), { className: "sign", textContent: wordText(s), title: `Remove ${wordText(s)} from the list` });
       b.onclick = () => this.remove(s);

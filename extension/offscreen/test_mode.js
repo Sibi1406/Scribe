@@ -10,6 +10,8 @@ import { glossToWords, wordText } from "../common/sentence.js";
 export const TEST_SIGNS = ["hello", "thankyou", "please", "water", "drink", "tomorrow", "sleep", "think", "mom", "dad"];
 export const ROUNDS = 5;
 export const TEST_SENTENCES = [["hello", "mom"], ["please", "drink", "water"], ["thankyou", "dad"], ["mom", "sleep"], ["dad", "think"]];
+/** Used instead when the Meeting words are chosen. */
+export const MEETING_SENTENCES = [["nice", "meet", "you"], ["please", "help", "me"], ["good", "idea"], ["hello", "team"], ["thankyou", "team"]];
 const IDLE_MS = 120000;
 const SIGN_WAIT_MS = 8000;      // no sign seen within this time = "missed"
 const SENTENCE_WAIT_MS = 45000; // give up on a sentence after this
@@ -124,8 +126,8 @@ export class Tester {
   startSentences() {
     this.mode = "sentences";
     const list = this.info().myList;
-    this.sq = TEST_SENTENCES.filter((s) => !list || s.every((w) => list.includes(w)));
-    if (!this.sq.length) { this.mode = null; this.$("tSummary").textContent = `Add these signs to My signs first: ${[...new Set(TEST_SENTENCES.flat())].join(", ")}`; return; }
+    this.sq = [...TEST_SENTENCES, ...MEETING_SENTENCES].filter((s) => !list || s.every((w) => list.includes(w))).slice(0, 5);
+    if (!this.sq.length) { this.mode = null; this.$("tSummary").textContent = `Add these signs to My list first: ${[...new Set(TEST_SENTENCES.flat())].join(", ")}`; return; }
     this.nSent = this.sq.length; this.results.sentences = [];
     this.render(); this.nextSentence();
   }

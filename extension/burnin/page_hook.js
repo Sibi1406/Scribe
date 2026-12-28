@@ -239,7 +239,7 @@
   async function speak(samples, rate, label, sentAt) {
     const live = [...mixes].filter((m) => m.original.readyState === "live");
     if (!state.voiceOn) return report("not played: Voice is switched off");
-    if (!live.length) return report("not played: Meet's microphone is not open through Scribe. Reload the Meet tab, then join again");
+    if (!live.length) return report("not played: turn on your microphone in Meet to use the voice. Already on? Reload the Meet tab");
     for (const m of live) {
       if (m.ctx.state !== "running") await m.ctx.resume().catch(() => {});
       const buf = m.ctx.createBuffer(1, samples.length, rate); // Web Audio resamples 24 kHz to the call rate

@@ -118,10 +118,11 @@ function ui() {
   $("fps").textContent = st.state === "starting" || st.state === "error" ? "" : `${fpsTimes.length} fps`;
   const seen = st.seen;
   $("hint").textContent = paused ? "Paused. Click Resume to sign again."
-    : /^voice/.test(st.error) ? "Voice can't play: " + st.error.replace(/^voice: /, "") : st.error === "camera frames stopped" ? "The camera stopped sending pictures"
+    : /^voice/.test(st.error) ? st.error.replace(/^voice: /, "") : st.error === "camera frames stopped" ? "The camera stopped sending pictures"
     : st.state === "starting" ? "Loading the sign model…"
     : seen && seen.body < 30 ? "Move back so your face and shoulders are in view"
     : seen && seen.hand > 30 && seen.raised < 10 ? "Raise your hands above the green line"
+    : performance.now() - unsureAt < 3000 && st.state !== "signing" ? "Not sure about that sign. Try it again, a bit slower"
     : "";
   if (st.sentence) { $("words").textContent = glossToWords(st.words).join(" "); $("sentence").textContent = st.sentence; }
   else if (st.words.length) { $("words").textContent = glossToWords(st.words).join(" ") + " …"; $("sentence").textContent = ""; }
@@ -138,7 +139,7 @@ $("pauseBtn").onclick = () => {
 };
 $("clearBtn").onclick = () => {
   flow.drop(); clearTimeout(sentenceTimer); sentenceTimer = null; st.words = []; st.sentence = ""; wordsVersion++; setCaption(""); // wordsVersion: drop a sentence still being made
-  $("words").textContent = "Sign with your hands above the green line"; $("sentence").textContent = ""; publish(true);
+  $("words").textContent = "Raise your hands above the green line and sign"; $("sentence").textContent = ""; publish(true);
 };
 let lastDraw = 0;
 function drawPreview(src, res, lineY, now) {
@@ -167,6 +168,7 @@ function processFrame(f, now, { hand, raised, body }) {
   const pct = (i) => Math.round((100 * handLog.filter((h) => h[i]).length) / handLog.length);
   st.seen = { hand: pct(0), raised: pct(1), body: pct(2) };
   seg.o.MIN_HAND_FRAMES = single.o.MIN_HAND_FRAMES = Math.max(2, Math.round(0.25 * (fpsTimes.length || 8))); // ~0.25 s of hands at any speed
+  pictureTimes.push(now); if (pictureTimes.length > 8) pictureTimes.shift();
   const was = st.state;
   if (!seg.signing) { // the next movement: read it as flowing signing, or cut out one sign
     flowing = S.flowing && flow.ready;
@@ -198,16 +200,28 @@ const flow = new FlowClient({
   onProblem: (message) => { log("flowing signing stopped:", message); seg.reset(); },
 });
 
+// The hand, mouth and shoulder points of the last 40 movements (no pictures). They stay in this tab's memory and
+// leave it only when you click "Save log", so wrong words can be studied afterwards.
+const lastMovements = (window.scribeMovements = []);
+let movement = null;
+const pictureTimes = []; // of the last pictures (ms)
+function oneMore(f, raised, t) {
+  flow.push(f, raised, t);
+  movement.t.push(Math.round(t)); movement.up.push(+raised); movement.points.push(f.map((p) => (Number.isFinite(p[0]) ? [+p[0].toFixed(3), +p[1].toFixed(3)] : 0)));
+}
+
 function followMovement(f, raised, now, wasSigning, isStill) {
   if (!wasSigning) { single.reset(); single.pre = seg.signing ? seg.frames.slice(0, -1) : []; pieces = []; }
   const piece = seg.signing || wasSigning ? single.push(f, raised, now, isStill) : null;
   if (piece) pieces.push(piece);
   if (!wasSigning && seg.signing) {
-    flow.start({ fps: fpsTimes.length || 8, extra: 0.6 * (S.threshold - 0.5), only: mySigns.mine?.ids ?? null });
+    flow.start({ extra: 0.6 * (S.threshold - 0.5), only: mySigns.mine?.ids ?? null });
     const first = seg.frames; // also has the pictures from just before the start
-    first.forEach((p, i) => flow.push(p, raised89(p, S.line).raised, now - (first.length - 1 - i) * 1000 / (fpsTimes.length || 8)));
-  } else if (wasSigning) flow.push(f, raised, now);
-  if (wasSigning && !seg.signing) flow.end(pieces);
+    const times = pictureTimes.slice(-first.length);
+    movement = { at: new Date().toISOString(), t: [], up: [], points: [] };
+    first.forEach((p, i) => oneMore(p, raised89(p, S.line).raised, times[i] ?? now));
+  } else if (wasSigning) oneMore(f, raised, now);
+  if (wasSigning && !seg.signing) { flow.end(pieces); lastMovements.push(movement); if (lastMovements.length > 40) lastMovements.shift(); }
 }
 
 function heard(w, used) {
@@ -224,11 +238,11 @@ const tester = new Tester({
   setCaption,
   info: () => ({ fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)), threshold: S.threshold, voiceOn: S.voiceOn, sentenceMode: S.sentenceMode,
     delegate: S.delegate, camera: S.camera, version: chrome.runtime.getManifest().version,
-    flowing: S.flowing && flow.ready, mySigns: mySigns.mode, myList: mySigns.mine?.names ?? null, savedList: mySigns.data.list }),
+    flowing: S.flowing && flow.ready, mySigns: mySigns.mode, myList: mySigns.mine?.names ?? null, savedList: mySigns.variants?.list?.names ?? mySigns.data.list }),
 });
 const mySigns = new MySigns(() => !!tester.mode);
 // top 3 guesses over the camera picture for a few seconds
-let thinkTimer = null;
+let thinkTimer = null, unsureAt = -1e9; // unsureAt = when Scribe last saw a sign it wasn't sure about
 function showThinking(top3, sure) {
   $("think").replaceChildren(...top3.map(([i, v], k) => {
     const row = document.createElement("div"), bar = document.createElement("i"), name = document.createElement("span"), pc = document.createElement("span");
@@ -263,7 +277,7 @@ function gotSign({ word, conf, used, top3: best3, base, others, frames, handFram
   tester.onGuess({ word, conf, used, top3, base, others, reason, frames, part, signMs: Math.round(endT - startT),
     delayMs: Math.round(doneT - (lastMoveT ?? endT)), modelMs: st.modelMs, startT, doneT });
   if (tester.blocksWords) { st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`; publish(true); return; } // sign / idle test: no captions
-  if (!used) { st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
+  if (!used) { unsureAt = performance.now(); st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
   if (st.sentence) { st.words = []; st.sentence = ""; }          // a new sentence starts
   if (st.words[st.words.length - 1] !== word) { st.words.push(word); wordsVersion++; tester.onWord(word, performance.now()); } // ignore an accidental repeat
   st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`;

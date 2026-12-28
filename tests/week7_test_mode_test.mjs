@@ -21,7 +21,7 @@ const fr = (sh) => { const frames = []; for (let t = 0; t < 20; t++) { const f =
   for (let i = 0; i < 21; i++) f[522 + i] = [0.3 + 0.01 * i + 0.01 * t * sh, 0.4 - 0.005 * i - sh * 0.1, 0]; frames.push(f); } return frames; };
 const feed = (sh) => f.evaluate(`__scribeEngine.classifyFrames(${JSON.stringify(fr(sh))})`);
 const show = async (name) => { await meet.screenshot({ path: `/tmp/pt/w7_${name}.png`, clip: { x: 0, y: 200, width: 330, height: 560 } }); };
-await f.click("#testBtn"); await meet.waitForTimeout(300); await show("menu");
+await f.click("#moreBtn"); await f.click("#testBtn"); await meet.waitForTimeout(300); await show("menu");
 // 1. sign test: 3 tries, then stop
 await f.click("#tSigns"); await meet.waitForTimeout(2300); await show("sign");
 for (let k = 0; k < 3; k++) { await feed(k + 1); await meet.waitForTimeout(1700); await meet.waitForTimeout(2300); }

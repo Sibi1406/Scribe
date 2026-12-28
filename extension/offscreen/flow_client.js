@@ -2,7 +2,7 @@
 // If the flowing model is missing or its worker stops, `ready` is false and the engine cuts out single signs as before.
 
 const START_WAIT_MS = 30000;
-const BEST_FPS = 10; // the model learned at 7.5 and 10 pictures a second; a faster camera gives every 2nd (3rd, ...) picture
+const MIN_GAP_MS = 70; // the model learned at 7.5 and 10 pictures a second: pictures that come faster than this are left out
 
 export class FlowClient {
   /** onWord(word) = a word is sure; onEnd({guess, words, pieces}) = the movement is over (guess = the surest window, or null; words = how many were sure).
@@ -34,26 +34,17 @@ export class FlowClient {
     return true;
   }
 
-  /** Settings measured at the camera speed closest to this one. A window earns points for every picture,
-   *  so the cost of a word grows with the camera speed too (else a fast camera would give extra words). */
-  settingsFor(fps) {
-    const near = Object.keys(this.info.settings).reduce((a, b) => (Math.abs(b - fps) < Math.abs(a - fps) ? b : a));
-    const { least, cost } = this.info.settings[near];
-    return { least, cost: cost * fps / near };
-  }
-
   /** A movement starts. extra = added to `least` (the "sure" slider); only = numbers of the signs on the list, or null. */
-  start({ fps, extra = 0, only = null }) {
-    this.every = Math.max(1, Math.round(fps / BEST_FPS)); this.seen = 0;
-    fps /= this.every;
-    const { least, cost } = this.settingsFor(fps);
-    this.moves.set(++this.id, { times: [], words: 0 });
-    this.worker.postMessage({ type: "start", id: this.id, settings: { least: Math.min(0.95, Math.max(0.05, least + extra)), cost, fps, only } });
+  start({ extra = 0, only = null } = {}) {
+    const { least, cost } = this.info.settings;
+    this.moves.set(++this.id, { times: [], words: 0 }); this.lastT = -1e9;
+    this.worker.postMessage({ type: "start", id: this.id, settings: { least: Math.min(0.95, Math.max(0.05, least + extra)), cost, only } });
   }
   push(frame, up, t) {
-    if (this.seen++ % this.every) return;
+    if (t - this.lastT < MIN_GAP_MS) return;
+    this.lastT = t;
     this.moves.get(this.id)?.times.push(t);
-    this.worker.postMessage({ type: "frame", id: this.id, up, points: new Float32Array(frame.flatMap((p) => [p[0], p[1]])) });
+    this.worker.postMessage({ type: "frame", id: this.id, up, t, points: new Float32Array(frame.flatMap((p) => [p[0], p[1]])) });
   }
   /** The movement is over. pieces = the same movement cut into single signs, given back in onEnd. */
   end(pieces = []) {

@@ -17,32 +17,43 @@
     <div id="think" class="think"></div>
     <div id="hint" class="hint">Loading the sign model…</div></div>
    <div class="caption">
-    <div id="words" class="words">Sign with your hands above the green line</div>
+    <div id="words" class="words">Raise your hands above the green line and sign</div>
     <div id="sentence" class="sentence"></div>
    </div>
-   <div class="chips">
-    <button class="chip" id="chipCaption" data-key="burnOn">Caption</button>
-    <button class="chip" id="chipVoice" data-key="voiceOn">Voice</button>
-    <button class="chip" id="chipAi" data-key="sentenceMode">AI sentences</button>
-    <button class="chip" id="mOpen" title="Use only a short list of signs">My signs</button>
+   <div class="which" role="radiogroup" aria-label="Which signs Scribe looks for">
+    <button data-use="meeting" role="radio" title="The words people use in a call. Fewest mistakes.">Meeting</button>
+    <button data-use="list" role="radio" title="Only the signs you choose">My list</button>
+    <button data-use="all" role="radio" title="Every sign Scribe knows. More mistakes.">All signs</button>
    </div>
-   <label class="sure">How sure before using a sign <b id="thrVal">50%</b>
-    <input type="range" id="thr" min="20" max="90" step="5"></label>
+   <div id="whichNote" class="note"></div>
+   <div class="chips">
+    <button class="chip" id="chipCaption" data-key="burnOn" title="Show the sentence on your video">Caption</button>
+    <button class="chip" id="chipVoice" data-key="voiceOn" title="Say the sentence in the call">Voice</button>
+   </div>
    <div class="actions">
     <button id="pauseBtn" class="btn main">Pause</button>
-    <button id="clearBtn" class="btn">Clear</button>
-    <button id="logBtn" class="btn" title="Download the last 100 signs">Log</button>
-    <button id="testBtn" class="btn" title="Week 7 tests">Test</button>
+    <button id="clearBtn" class="btn" title="Remove the words you see now">Clear</button>
+    <button id="moreBtn" class="btn small" aria-expanded="false" title="Settings and tests">More</button>
+   </div>
+   <div class="more">
+    <button class="btn" id="mOpen">Change my list</button>
+    <label class="mSwitch"><input type="checkbox" id="aiOn"> Make full sentences with AI</label>
+    <label class="sure">Fewer mistakes, or fewer missed signs <b id="thrVal">50%</b>
+     <input type="range" id="thr" min="20" max="90" step="5"></label>
+    <div class="actions">
+     <button id="logBtn" class="btn" title="Download what Scribe saw">Save log</button>
+     <button id="testBtn" class="btn" title="Week 7 tests">Tests</button>
+    </div>
    </div>
    <div class="mine">
-    <b class="tTitle">My signs</b>
-    <label class="mSwitch"><input type="checkbox" id="mOn"> Use only these signs (more accurate)</label>
+    <b class="tTitle">My list</b>
+    <span class="note">Scribe looks only for these signs. Click one to remove it.</span>
     <div id="mList" class="signs"></div>
     <select id="mReady" aria-label="Use a ready-made list"></select>
     <form id="mForm" class="actions"><input id="mAdd" list="mNames" placeholder="Add a sign" autocomplete="off"><button class="btn">Add</button></form>
     <datalist id="mNames"></datalist>
     <div id="mMsg" class="mMsg" role="status"></div>
-    <div class="actions"><button id="mClose" class="btn">Close</button></div>
+    <div class="actions"><button id="mClose" class="btn main">Done</button></div>
    </div>
    <div class="test">
     <div id="tMenu">

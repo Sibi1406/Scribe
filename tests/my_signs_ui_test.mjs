@@ -30,20 +30,22 @@ const text = (s) => f.evaluate((s) => document.querySelector(s).textContent, s);
 const visible = (s) => f.evaluate((s) => !!document.querySelector(s).getClientRects().length, s);
 
 await open();
-await feed(2); check("top 3 guesses are shown over the camera picture", (await f.evaluate(() => document.querySelectorAll("#think div").length)) === 3); await shot("think");
-check("off at first: all signs", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "off");
+check("simple at first: no tests or settings in sight", !(await visible("#testBtn")) && !(await visible("#thr")) && !(await visible("#fps"))); await shot("simple");
+await f.click("#moreBtn"); await feed(2); check("top 3 guesses are shown over the camera picture", (await f.evaluate(() => document.querySelectorAll("#think div").length)) === 3); await shot("think");
+check("the Meeting words are used at first", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "meeting");
+await f.click(".which [data-use=all]"); check("All signs can be chosen", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "off");
 await f.click("#mOpen");
 await f.fill("#mAdd", "Thank You"); await f.click("#mForm button"); check("a sign already on the list is refused", /already/.test(await text("#mMsg")));
 await f.fill("#mAdd", "pizzaaa"); await f.click("#mForm button"); check("an unknown sign is refused", /doesn't know/.test(await text("#mMsg")));
 await f.fill("#mAdd", "Dog"); await f.click("#mForm button"); check("a known sign is added", (await stored("mySigns")).list.includes("dog"));
 for (const s of ["dog", "tomorrow", "sleep", "think", "mom", "dad", "drink", "water"]) await f.click(`#mList button[title^="Remove ${s} "]`);
 check("signs can be removed", (await stored("mySigns")).list.join() === "hello,thankyou,please", (await stored("mySigns")).list.join());
-await f.click(".mSwitch"); check("the list can be switched on", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list"); await shot("menu");
+check("changing the list switches to it", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list"); await shot("menu");
 let fromList = 0; for (const sh of [0.5, 2, 3, 4]) { await feed(sh); if (["hello", "thankyou", "please"].includes((await stored("engineLog")).filter((x) => x.word).at(-1).word)) fromList++; }
 check("only a sign from the list can win", fromList === 4, `${fromList}/4`);
 await f.click("#mClose"); check("the panel is back to normal", await visible(".caption"));
 await open(); check("the list survives a reload", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list" && (await stored("mySigns")).list.length === 3);
-await f.click("#testBtn"); await f.click("#tSigns"); await meet.waitForTimeout(2300);
+await f.click("#moreBtn"); await f.click("#testBtn"); await f.click("#tSigns"); await meet.waitForTimeout(2300);
 for (let k = 0; k < 2; k++) { await feed(2); await meet.waitForTimeout(3900); }
 await f.click("#tStop"); await shot("test");
 const [dl] = await Promise.all([meet.waitForEvent("download"), f.click("#tSave")]);
@@ -52,9 +54,9 @@ check("the sign test asks only for listed signs and judges both ways", res.signs
 // coming from v0.7.0: the list and the switch stay, the saved examples of your own signing are deleted
 await pop.evaluate(() => chrome.storage.local.set({ mySigns: { on: true, list: ["mom", "dad"], useTaught: true, taught: { mom: [[1, 2]], dad: [[3, 4]] }, model: "x" } }));
 await open(); const after = await stored("mySigns");
-check("an update from v0.7.0 keeps the list and deletes the old examples", JSON.stringify(after) === JSON.stringify({ list: ["mom", "dad"], on: true }) || JSON.stringify(after) === JSON.stringify({ on: true, list: ["mom", "dad"] }), JSON.stringify(after));
+check("an update from v0.7.0 keeps the list and deletes the old examples", JSON.stringify(Object.entries(after).sort()) === JSON.stringify([["list", ["mom", "dad"]], ["use", "list"]]), JSON.stringify(after));
 check("the list still works after that update", (await f.evaluate(() => __scribeEngine.mySigns.mode)) === "list");
-await f.click("#testBtn"); await f.click("#tClose"); await f.click("#mOpen");
+await f.click("#moreBtn"); await f.click("#testBtn"); await f.click("#tClose"); await f.click("#mOpen");
 check("nothing about teaching is left in the panel", !/\bteach(ing)?\b|taught|my signing/i.test(await f.evaluate(() => document.body.innerHTML)));
 // ready-made lists
 await f.selectOption("#mReady", "Meeting words");

@@ -48,8 +48,13 @@
   <div class="card list">
    <div class="row"><div class="t"><b>Caption on my video</b><span>Everyone in the call sees it</span></div>
     <label class="switch"><input type="checkbox" id="burnOn"><i></i></label></div>
-   <div class="row"><div class="t"><b>Speak the sentence</b><span>Into your Meet mic. Keep the mic unmuted</span></div>
+   <div class="row"><div class="t"><b>Speak the sentence</b><span>Turn on your mic in Meet so others hear it</span></div>
     <label class="switch"><input type="checkbox" id="voiceOn"><i></i></label></div>
+  </div>
+
+  <button id="camera">Allow camera</button>
+  <details class="card"><summary>More settings</summary>
+   <div class="list">
    <div class="row"><div class="t"><b>Let me hear the voice too</b><span>For testing: also plays on your laptop (Meet never plays your own mic back)</span></div>
     <label class="switch"><input type="checkbox" id="voiceHear"><i></i></label></div>
    <select id="voiceMode">
@@ -65,12 +70,9 @@
     <input type="range" id="threshold" min="20" max="90" step="5">
     <p class="note">Wrong words? Move right. Missing words? Move left.</p>
    </div>
-  </div>
-
-  <div class="two">
-   <button id="camera">Allow camera</button>
-   <button id="getLog">Download log</button>
-  </div>
+    <button id="getLog">Save log</button>
+   </div>
+  </details>
   <details><summary>Checks and test tools</summary>
    <div class="list">
     <button id="sentence">Sentence AI check</button>

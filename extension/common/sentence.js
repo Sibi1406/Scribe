@@ -83,7 +83,8 @@ async function aiCreate(onProgress) {
 export async function makeSentence(glosses, mode = "ai", helper = null) {
   const t0 = performance.now();
   let ai = "off";
-  if (mode === "ai") {
+  if (mode === "ai" && glosses.length < 2) ai = "not needed for one word"; // the AI made up a sentence around it ("meet" -> "Let's meet.")
+  else if (mode === "ai") {
     try {
       ai = session ? "available" : await aiStatus();
       if (!session && ai === "available") await aiStart();

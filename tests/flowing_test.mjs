@@ -1,6 +1,6 @@
 // Flowing signing in a pretend Meet call: plays saved hand points into the live engine at real speed.
 //   node flowing_test.mjs <extension folder with model/ and model_flow/> <streams.json> [how many sentences]
-// streams.json = [{kind, words, frames: [[x, y] x 89] at 10 pictures a second}, ...]. It is made from ASL Citizen
+// streams.json = [{kind, words, frames: [[x, y] x 89], t: [time of each picture in ms] (left out = 10 pictures a second)}, ...]. It is made from ASL Citizen
 // videos, whose licence forbids sharing them, so it is NOT in this repository.
 import { chromium } from "playwright-core";
 import fs from "fs";
@@ -19,17 +19,17 @@ const f = meet.frames().find((x) => /engine.html/.test(x.url()));
 await f.waitForFunction(() => /fps/.test(document.getElementById("fps").textContent), null, { timeout: 60000 });
 const results = [], check = (name, ok, info = "") => { results.push(ok); console.log(ok ? "PASS" : "FAIL", name, info); };
 check("the flowing model is running", await f.evaluate(() => __scribeEngine.flow.ready));
-await f.evaluate(() => { __scribeEngine.stopCamera(); window.empty = Array.from({ length: 89 }, () => [NaN, NaN]); });
+await f.evaluate(() => { __scribeEngine.stopCamera(); __scribeEngine.mySigns.use("all"); window.empty = Array.from({ length: 89 }, () => [NaN, NaN]); });
 
 /** Plays 1.2 s with the hands down (Scribe measures the camera speed there), one stream at real speed, then 0.8 s hands down. Returns the words and when each one came. */
-const play = (s, { every = 100, stopAt = null, then = null } = {}) => f.evaluate(async ({ frames, every, stopAt, then }) => {
+const play = (s, { every = 100, stopAt = null, then = null } = {}) => f.evaluate(async ({ frames, t, every, stopAt, then }) => {
   const e = __scribeEngine, start = performance.now(), came = [];
   e.st.words = []; e.st.sentence = "";
   const body = frames[0].map((p, i) => (i >= 61 && i <= 67 ? p : [NaN, NaN])); // shoulders only: the hands are down
-  const lead = Math.round(1200 / every), rows = [...Array(lead).fill(body), ...frames, ...Array(Math.round(800 / every)).fill(body)];
+  const lead = t ? 0 : Math.round(1200 / every), rows = [...Array(lead).fill(body), ...frames, ...Array(Math.round(800 / every)).fill(body)];
   let n = 0, busy = 0;
   for (let i = 0; i < rows.length; i++) {
-    await new Promise((ok) => setTimeout(ok, Math.max(0, start + i * every - performance.now())));
+    await new Promise((ok) => setTimeout(ok, Math.max(0, start + (t?.[i] ?? (t?.at(-1) ?? 0) + (i - (t?.length ?? 0) + 1) * every) - performance.now())));
     if (stopAt !== null && stopAt + lead === i) document.getElementById(then).click();
     const t0 = performance.now();
     e.feed(rows[i].map((p) => p.map((v) => v ?? NaN)), performance.now());
@@ -39,7 +39,7 @@ const play = (s, { every = 100, stopAt = null, then = null } = {}) => f.evaluate
   await new Promise((ok) => setTimeout(ok, 500));
   while (n < e.st.words.length) came.push({ word: e.st.words[n++], atPicture: rows.length - lead });
   return { came, pictures: frames.length, busy, state: e.st.state, last: e.st.lastWord };
-}, { frames: s.frames, every, stopAt, then });
+}, { frames: s.frames, t: s.t, every, stopAt, then });
 const edits = (a, b) => { const d = a.map((_, i) => [i + 1]); d.unshift([...Array(b.length + 1).keys()]); d.forEach((r, i) => { r[0] = i; });
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] !== b[j - 1])); return d[a.length][b.length]; };
 
@@ -61,10 +61,10 @@ check("Clear forgets the movement", (await f.evaluate(() => __scribeEngine.st.wo
 await play(sentence, { stopAt: 6, then: "pauseBtn" });
 check("nothing is read while paused", (await f.evaluate(() => __scribeEngine.st.words.length)) === 0);
 await f.click("#pauseBtn"); await meet.waitForTimeout(700);
-await f.evaluate((list) => { __scribeEngine.mySigns.data = { on: true, list }; __scribeEngine.mySigns.save(); }, ["hello", "mom", "dad", ...sentence.words.slice(1)]);
+await f.evaluate((list) => { __scribeEngine.mySigns.data = { use: "list", list }; __scribeEngine.mySigns.save(); }, ["hello", "mom", "dad", ...sentence.words.slice(1)]);
 const listed = (await play(sentence)).came.map((c) => c.word);
 check("My signs: only signs on the list can appear", listed.length > 0 && !listed.includes(sentence.words[0]), listed.join(" "));
-await f.evaluate(() => { __scribeEngine.mySigns.data.on = false; __scribeEngine.mySigns.save(); });
+await f.evaluate(() => { __scribeEngine.mySigns.use("all"); });
 await pop.evaluate(() => chrome.storage.local.set({ flowing: false })); await meet.waitForTimeout(400);
 await play(single);
 check("switched off: one sign at a time, as before", (await f.evaluate(async () => (await chrome.storage.local.get("engineLog")).engineLog.filter((x) => x.word).at(-1).reason)) !== "flowing");
