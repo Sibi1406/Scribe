@@ -21,6 +21,7 @@ export class MySigns {
 
   async init(names) {
     this.names = names; this.nameToId = Object.fromEntries(names.map((n, i) => [n, i]));
+    this.everyday = buildMine(MEETING, this.nameToId)?.ids ?? []; // with all signs on, these get a bonus when no sign is clear (flow.js)
     $("mNames").replaceChildren(...[...names].sort().map((n) => Object.assign(document.createElement("option"), { value: n })));
     $("mReady").replaceChildren(new Option("Use a ready-made list…", ""), ...Object.keys(READY_LISTS)
       .filter((k) => READY_LISTS[k].filter((s) => s in this.nameToId).length >= 2).map((k) => new Option(k, k)));

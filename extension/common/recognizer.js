@@ -15,6 +15,24 @@ export function raised89(f, line = 0.9) {
   return { hand: hands.length > 0, raised: hands.some((h) => h[1] < lineY), lineY };
 }
 
+/** A fast hand is lost for a few pictures (a blurred picture, a slow camera). When it is back, the lost pictures get the straight line
+ *  between the last and the new position. frames = the 89 points of each picture, changed in place; the newest picture is the last one.
+ *  back(k) = is picture k recent enough? */
+export function fillGap(frames, back) {
+  const n = frames.length - 1;
+  for (const at of [LH_WRIST, RH_WRIST]) {
+    if (n < 2 || !ok(frames[n][at]) || ok(frames[n - 1][at])) continue;
+    let a = n - 1;
+    while (a >= 0 && !ok(frames[a][at])) a--;
+    if (a < 0 || !back(a)) continue;
+    for (let k = a + 1; k < n; k++) {
+      const w = (k - a) / (n - a);
+      frames[k] = frames[k].map((p, i) => (i >= at && i < at + 21 ? [0, 1].map((c) => (1 - w) * frames[a][i][c] + w * frames[n][i][c]) : p));
+    }
+  }
+}
+export const GAP_MS = 450; // longer gaps are not filled: the hand really was away
+
 /** MediaPipe sometimes sees one hand twice and puts both hands on the same spot. Keeps the one that is nearer to its own
  *  wrist of the body. f = the 89 points of one picture (x, y in 0..1); ratio = width / height of the picture. */
 export function oneHandTwice(f, ratio = 4 / 3) {

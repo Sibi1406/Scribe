@@ -7,13 +7,15 @@
 import { dominantFlip, features89, N_FEATURES } from "./preprocess.js";
 import { windowSure } from "./my_signs.js";
 import { windowChance, scaled } from "./check.js";
+import { fillGap, GAP_MS } from "./recognizer.js";
 
 export const SECONDS = [0.4, 0.6, 0.8, 1.1, 1.4, 2.0];
 
+const CLEAR = 0.5; // a sign with this score is clear: it needs no help from the everyday words
 const PER_SECOND = 10; // window lengths are counted in tenths of a second, so the settings mean the same at every camera speed
 
 export class WordPicker {
-  constructor({ least = 0.15, cost = 1, wait = 400 } = {}) { Object.assign(this, { least, cost, wait }); this.reset(); }
+  constructor({ least = 0.1, cost = 0.5, wait = 400 } = {}) { Object.assign(this, { least, cost, wait }); this.reset(); }
 
   reset() {
     this.n = 0;         // pictures so far
@@ -65,8 +67,8 @@ export class WordPicker {
 export class FlowReader {
   constructor(predict, { pictures = 32, seconds = SECONDS, second = null } = {}) { Object.assign(this, { predict, pictures, seconds, second }); this.start(); }
 
-  start({ least, cost, only = null } = {}) {
-    this.frames = []; this.up = []; this.t = []; this.lastUp = -1; this.guess = null; this.only = only;
+  start({ least, cost, only = null, everyday = [] } = {}) {
+    this.frames = []; this.up = []; this.t = []; this.lastUp = -1; this.guess = null; this.only = only; this.everyday = new Set(everyday); // everyday = numbers of the words people use in a call: they get a bonus when no sign is clear
     this.seen = []; // every scored window of the last seconds: {from, to, p = the scores of all signs}
     this.picker = new WordPicker({ least, cost });
   }
@@ -90,6 +92,7 @@ export class FlowReader {
    *  skip = keep the picture but don't score the windows that end here (when the laptop can't keep up). */
   async push(frame, up, t, skip = false) {
     this.frames.push(frame); this.up.push(up); this.t.push(t);
+    fillGap(this.frames, (k) => t - this.t[k] <= GAP_MS);
     const n = this.frames.length;
     if (up) this.lastUp = n - 1;
     const cut = skip || n - 1 - this.lastUp > 1 ? [] // too busy, or the hands are down
@@ -117,7 +120,7 @@ export class FlowReader {
       const id = w.word, middle = (w.from + w.to) / 2, near = this.seen.filter((s) => s.from <= middle && s.to >= middle), own = near.find((s) => s.from === w.from && s.to === w.to);
       const share = near.reduce((sum, s) => sum + s.p[id], 0) / near.length, next = w.top3[1]?.[1] ?? 0;
       const second = this.second ? (await this.second(this.frames.slice(w.from, w.to)))[id] : own.p[id];
-      w.chance = windowChance({ p: w.top3[0][1], next, second, share, size: w.size });
+      w.chance = windowChance({ p: w.top3[0][1], next, raw: own.p[id], best: Math.max(...own.p), second, share, size: w.size, everyday: this.everyday.has(id), list: !!this.only });
       w.options = scaled(w.options, w.chance);
     }
     return words;
@@ -125,7 +128,8 @@ export class FlowReader {
 
   /** options = the 12 best signs, for the neighbour check (see bestRow() in language.js) */
   _best(p) {
-    const options = [...(this.only ?? p.keys())].map((i) => [i, this.only ? windowSure(p[i]) : p[i]]).sort((a, b) => b[1] - a[1]).slice(0, 12), top = options.slice(0, 3).map((w) => [...w]);
+    const clear = !this.only && Math.max(...p) >= CLEAR;
+    const options = [...(this.only ?? p.keys())].map((i) => [i, this.only ? windowSure(p[i]) : !clear && this.everyday.has(i) ? Math.max(p[i], windowSure(p[i])) : p[i]]).sort((a, b) => b[1] - a[1]).slice(0, 12), top = options.slice(0, 3).map((w) => [...w]);
     return { word: top[0][0], sure: top[0][1], top3: top, options };
   }
 }

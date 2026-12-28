@@ -38,10 +38,10 @@ export class FlowClient {
   }
 
   /** A movement starts. extra = added to `least` (the "sure" slider); only = numbers of the signs on the list, or null. */
-  start({ extra = 0, only = null } = {}) {
+  start({ extra = 0, only = null, everyday = [] } = {}) {
     const { least, cost } = this.info.settings;
     this.moves.set(++this.id, { times: [], words: 0 }); this.lastT = -1e9;
-    this.worker.postMessage({ type: "start", id: this.id, settings: { least: Math.min(0.95, Math.max(0.05, least + extra)), cost, only } });
+    this.worker.postMessage({ type: "start", id: this.id, settings: { least: Math.min(0.95, Math.max(0.05, least + extra)), cost, only, everyday } });
   }
   push(frame, up, t) {
     if (t - this.lastT < MIN_GAP_MS) return;

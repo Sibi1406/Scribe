@@ -112,7 +112,7 @@ export function bestRow(language, signs, { weight = 0.5, doubt = 0.2, lone = 0.4
     for (const p of paths) {
       keep({ ...p, score: p.score + Math.log(doubt), row: [...p.row, null] });
       for (const [w, s] of options) {
-        if (w === p.prev) continue;
+        if (w === p.prev) { keep({ ...p, score: p.score + Math.log(Math.max(s, doubt)), row: [...p.row, null] }); continue; } // the same sign again
         let near = language.follow(p.prev, w) - usual;
         if (p.prev === null) near = Math.min(0, near); // the start of a sentence can speak against a word, but not for it
         keep({ prev: w, score: p.score + Math.log(s + 1e-6) + weight * near, row: [...p.row, w] });
@@ -122,10 +122,18 @@ export function bestRow(language, signs, { weight = 0.5, doubt = 0.2, lone = 0.4
   }
   if (ended) for (const p of paths) p.score += weight * (language.follow(p.prev, null) - Math.log(0.25));
   const { row } = paths.reduce((a, b) => (b.score > a.score ? b : a));
-  if (row.filter(Boolean).length > 1) return row;
+  if (row.filter(Boolean).length > 1) { // an unsure sign that only repeats a word of this sentence adds nothing ("please help please")
+    const score = (i) => signs[i].options.find(([w]) => w === row[i])[1];
+    const repeats = (w, i) => row.some((v, k) => v === w && k !== i && (score(k) > score(i) || (score(k) === score(i) && k < i)));
+    const partOf = (w) => w === "minemy" && row.some((v) => v === "please" || v === "sorry"); // these start with the same flat hand on the chest
+    return row.map((w, i) => (w && score(i) < lone && (repeats(w, i) || partOf(w)) ? null : w));
+  }
   // no neighbours: only what the hands show counts, so rare signs have the same chance as common ones
-  const top = signs.map(({ options }) => options[0]?.[1] ?? 0), at = top.indexOf(Math.max(...top));
-  return signs.map(({ options }, i) => (i === at && top[i] >= lone ? options[0][0] : null));
+  // the same sign tried again and again counts together: 3 tries of 20% are better than one
+  const tries = new Map();
+  for (const { options: [first] } of signs) if (first) tries.set(first[0], 1 - (1 - (tries.get(first[0]) ?? 0)) * (1 - first[1]));
+  const [word, sure] = [...tries].sort((a, b) => b[1] - a[1])[0] ?? [null, 0], at = signs.findIndex(({ options }) => options[0]?.[0] === word);
+  return signs.map((_, i) => (i === at && sure >= lone ? word : null));
 }
 
 // MY (flat hand on the chest) and ME (a finger pointing at the chest) are easy to mix up, for people and for the model.

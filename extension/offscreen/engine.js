@@ -6,7 +6,7 @@
 import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bundle.mjs";
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
-import { raised89, StillTracker, classify89, oneHandTwice } from "../common/recognizer.js";
+import { raised89, StillTracker, classify89, oneHandTwice, fillGap, GAP_MS } from "../common/recognizer.js";
 import { Language, bestRow, meOrMy } from "../common/language.js";
 import { singleChance, scaled } from "../common/check.js";
 import { makeSentence, aiStatus, aiStart, glossToWords, wordText } from "../common/sentence.js";
@@ -227,7 +227,7 @@ function followMovement(f, raised, now, wasSigning, isStill) {
   const piece = seg.signing || wasSigning ? single.push(f, raised, now, isStill) : null;
   if (piece) pieces.push(piece);
   if (!wasSigning && seg.signing) {
-    flow.start({ extra: 0.6 * (S.threshold - 0.5), only: mySigns.mine?.ids ?? null });
+    flow.start({ extra: 0.6 * (S.threshold - 0.5), only: mySigns.mine?.ids ?? null, everyday: mySigns.everyday });
     const first = seg.frames; // also has the pictures from just before the start
     const times = pictureTimes.slice(-first.length);
     movement = { at: new Date().toISOString(), t: [], up: [], points: [] };
@@ -265,8 +265,9 @@ function showThinking(top3, sure) {
 }
 const MAX_WORDS = 6; // longer runs make poor sentences and captions
 async function classify(segment) {
-  const t0 = performance.now();
-  const r = await classify89(tf, model, segment.frames, { mine: mySigns.mine, also: tester.mode === "signs" ? mySigns.variants : null });
+  const t0 = performance.now(), frames = [], most = Math.max(2, Math.round((GAP_MS / 1000) * (fpsTimes.length || 8)));
+  for (const f of segment.frames) { frames.push(f); fillGap(frames, (k) => frames.length - 1 - k <= most); }
+  const r = await classify89(tf, model, frames, { mine: mySigns.mine, also: tester.mode === "signs" ? mySigns.variants : null });
   // the flowing model looks at the same pictures: if it doesn't agree, this is probably a sign Scribe doesn't know
   const theirs = await flow.score(r.frames);
   const chance = theirs ? singleChance({ p: r.top3[0][1], next: r.top3[1]?.[1] ?? 0, second: theirs[r.best] }) : r.conf;
@@ -294,6 +295,8 @@ function gotSign({ word, conf, chance, top3: best3, options, base, others, frame
     delayMs: Math.round(doneT - (lastMoveT ?? endT)), modelMs: st.modelMs, startT, doneT });
   if (tester.blocksWords) { st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`; publish(true); return; } // sign / idle test: no captions
   if (st.sentence) newSentence(); // the last sentence is done: a new one starts
+  if (!st.words.length && doneT - lastSignT > 6000) signs = []; // old unsure signs don't belong to this try
+  lastSignT = doneT;
   signs.push({ options: options.map(([i, v]) => [labels[i], v]) });
   const before = st.words.join(" ");
   readRow();
@@ -316,6 +319,7 @@ function gotSign({ word, conf, chance, top3: best3, options, base, others, frame
 }
 
 // ------------------------------------------------------------------ words of the current sentence
+let lastSignT = -1e9;
 let signs = []; // every sign of this sentence with its best guesses: [{options: [[word, score], ...]}, ...]
 /** How sure a word must be. The "sure" slider (normally 50%) moves both limits. */
 const limits = () => ({ lone: Math.min(0.95, Math.max(0.05, S.threshold - 0.1)), doubt: Math.min(0.9, 0.4 * S.threshold) });

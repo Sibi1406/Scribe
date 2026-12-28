@@ -42,6 +42,18 @@ check("clear signs stay, also when they don't usually go together", r.words === 
 r = await sign([[["owl", 0.3], ["clown", 0.03]]]);
 check("an unsure sign that stands alone gives no word and no sentence", !r.words && !r.sentence, r.words);
 
+r = await sign([[["help", 0.2]], [["help", 0.17]], [["help", 0.22]]]);
+check("the same unsure sign tried 3 times counts together", r.words === "help", r.steps.join(" > "));
+r = await sign([[["please", 0.9]], [["help", 0.8]], [["minemy", 0.3]], [["please", 0.22]]]);
+check("a weak repeat, and a weak MY next to PLEASE, are left out", r.words === "please help", r.words);
+const gap = await f.evaluate(async () => {
+  const { fillGap } = await import("/common/recognizer.js"), picture = (x) => Array.from({ length: 89 }, (_, i) => (i >= 68 && x !== null ? [x, 0.5] : [NaN, NaN])), frames = [];
+  for (const x of [0.1, null, null, 0.4]) { frames.push(picture(x)); fillGap(frames, () => true); }
+  const far = []; for (const x of [0.1, null, 0.4]) { far.push(picture(x)); fillGap(far, () => false); }
+  return { filled: frames.map((p) => +p[68][0].toFixed(2)), other: Number.isNaN(frames[1][40][0]), far: Number.isNaN(far[1][68][0]) };
+});
+check("a hand that is lost for a moment is filled in, a longer gap is not", gap.filled.join() === "0.1,0.2,0.3,0.4" && gap.other && gap.far, gap.filled.join(" "));
+
 // the hands stay up and keep moving, but no new word comes: the sentence still comes
 r = await f.evaluate(async () => {
   const e = __scribeEngine; e.newSentence();
