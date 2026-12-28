@@ -33,7 +33,7 @@ const fpsTimes = [], mpTimes = [];
 async function loadSettings() {
   const s = await store.get({ threshold: 50, gapMs: 500, line: 0.9, sentenceMode: "ai", voiceOn: false, camera: "640x480", delegate: "CPU", flowing: true });
   Object.assign(S, s, { threshold: s.threshold / 100 });
-  if (seg) seg.o.GAP_MS = S.gapMs;
+  if (seg) seg.o.GAP_MS = single.o.GAP_MS = S.gapMs;
 }
 store.onChanged.addListener((c) => {
   if (["threshold", "gapMs", "line", "sentenceMode", "voiceOn", "flowing"].some((k) => k in c)) loadSettings();
@@ -75,7 +75,8 @@ async function start() {
   track = stream.getVideoTracks()[0];
   // Tuned on 750 real test-person clips replayed at 7-10 fps (v0.6.12): start on 1 raised-hand frame,
   // keep a piece if it has hands for ~0.25 s, end after 0.25 s of still hands (0.3 s window).
-  seg = new Segmenter({ GAP_MS: S.gapMs, START_FRAMES: 1, MIN_HAND_FRAMES: 2, STILL_MS: 250 });
+  const cut = { GAP_MS: S.gapMs, START_FRAMES: 1, MIN_HAND_FRAMES: 2, ...SIGN_CUT };
+  seg = new Segmenter(cut); single = new Segmenter(cut);
   setCaption(""); // no old sentence from the last call
   st.state = "waiting";
   publish(true);
@@ -165,14 +166,14 @@ function processFrame(f, now, { hand, raised, body }) {
   if (handLog.length > 20) handLog.shift();
   const pct = (i) => Math.round((100 * handLog.filter((h) => h[i]).length) / handLog.length);
   st.seen = { hand: pct(0), raised: pct(1), body: pct(2) };
-  seg.o.MIN_HAND_FRAMES = Math.max(2, Math.round(0.25 * (fpsTimes.length || 8))); // ~0.25 s of hands at any speed
+  seg.o.MIN_HAND_FRAMES = single.o.MIN_HAND_FRAMES = Math.max(2, Math.round(0.25 * (fpsTimes.length || 8))); // ~0.25 s of hands at any speed
   const was = st.state;
   if (!seg.signing) { // the next movement: read it as flowing signing, or cut out one sign
     flowing = S.flowing && flow.ready;
     Object.assign(seg.o, flowing ? FLOW_CUT : SIGN_CUT);
   }
-  const wasSigning = seg.signing, done = seg.push(f, raised, now, still.push(f, now));
-  if (flowing) followMovement(f, raised, now, wasSigning, !!done);
+  const wasSigning = seg.signing, isStill = still.push(f, now), done = seg.push(f, raised, now, isStill);
+  if (flowing) followMovement(f, raised, now, wasSigning, isStill);
   st.state = seg.signing ? "signing" : "waiting";
   if (st.state === "signing" && was !== "signing" && sentenceTimer) { clearTimeout(sentenceTimer); sentenceTimer = null; }
   // hands came down again but nothing new was added (an unsure guess): still finish the sentence after the pause
@@ -185,20 +186,28 @@ function processFrame(f, now, { hand, raised, body }) {
 // One sign at a time: a short stop or 3 seconds ends the sign. Flowing: only a clear stop ends the movement,
 // because the words are found while the hands still move.
 const SIGN_CUT = { STILL_MS: 250, MAX_MS: 3000 }, FLOW_CUT = { STILL_MS: 700, MAX_MS: 60000 };
-let flowing = false; // how the current movement is read
+let flowing = false;    // how the current movement is read
+let single, pieces = []; // the same movement, also cut into single signs: read when flowing signing finds no word in it
 const flow = new FlowClient({
   onWord: (w) => heard(w, true),
-  onEnd: ({ guess, words }) => { if (guess && !words) heard(guess, false); }, // nothing was sure enough: show the best guess as "?"
+  onEnd: async ({ guess, words, pieces }) => {
+    if (words || paused) return;
+    for (const p of pieces) await classify({ ...p, reason: p.reason + ", one sign" });
+    if (!pieces.length && guess) heard(guess, false); // nothing was sure enough: show the best guess as "?"
+  },
   onProblem: (message) => { log("flowing signing stopped:", message); seg.reset(); },
 });
 
-function followMovement(f, raised, now, wasSigning, done) {
+function followMovement(f, raised, now, wasSigning, isStill) {
+  if (!wasSigning) { single.reset(); single.pre = seg.signing ? seg.frames.slice(0, -1) : []; pieces = []; }
+  const piece = seg.signing || wasSigning ? single.push(f, raised, now, isStill) : null;
+  if (piece) pieces.push(piece);
   if (!wasSigning && seg.signing) {
     flow.start({ fps: fpsTimes.length || 8, extra: 0.6 * (S.threshold - 0.5), only: mySigns.mine?.ids ?? null });
     const first = seg.frames; // also has the pictures from just before the start
     first.forEach((p, i) => flow.push(p, raised89(p, S.line).raised, now - (first.length - 1 - i) * 1000 / (fpsTimes.length || 8)));
   } else if (wasSigning) flow.push(f, raised, now);
-  if (wasSigning && (done || !seg.signing)) flow.end();
+  if (wasSigning && !seg.signing) flow.end(pieces);
 }
 
 function heard(w, used) {

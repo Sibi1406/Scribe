@@ -5,6 +5,7 @@
 // `wait` pictures ago, or when the movement is over. Python twin: find_words() in the week 8 notebook (flowing.py).
 
 import { dominantFlip, features89, N_FEATURES } from "./preprocess.js";
+import { windowSure } from "./my_signs.js";
 
 export const SECONDS = [0.4, 0.6, 0.8, 1.1, 1.4, 2.0];
 
@@ -90,6 +91,7 @@ export class FlowReader {
   _best(p) {
     const ids = this.only ?? p.keys(), top = []; // the 3 best signs
     for (const i of ids) { if (top.length < 3 || p[i] > top[2][1]) { top.push([i, p[i]]); top.sort((a, b) => b[1] - a[1]); top.length = Math.min(3, top.length); } }
+    if (this.only) for (const w of top) w[1] = windowSure(w[1]); // the order stays the same
     return { word: top[0][0], sure: top[0][1], top3: top };
   }
 }

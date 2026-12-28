@@ -5,7 +5,7 @@ const START_WAIT_MS = 30000;
 const BEST_FPS = 10; // the model learned at 7.5 and 10 pictures a second; a faster camera gives every 2nd (3rd, ...) picture
 
 export class FlowClient {
-  /** onWord(word) = a word is sure; onEnd({guess, words}) = the movement is over (guess = the surest window, or null).
+  /** onWord(word) = a word is sure; onEnd({guess, words, pieces}) = the movement is over (guess = the surest window, or null; words = how many were sure).
    *  Both also give startT / endT (when that sign was made). onProblem(message) = the worker stopped. */
   constructor({ onWord, onEnd, onProblem }) {
     Object.assign(this, { onWord, onEnd, onProblem });
@@ -55,7 +55,12 @@ export class FlowClient {
     this.moves.get(this.id)?.times.push(t);
     this.worker.postMessage({ type: "frame", id: this.id, up, points: new Float32Array(frame.flatMap((p) => [p[0], p[1]])) });
   }
-  end() { this.worker.postMessage({ type: "end", id: this.id }); }
+  /** The movement is over. pieces = the same movement cut into single signs, given back in onEnd. */
+  end(pieces = []) {
+    const move = this.moves.get(this.id);
+    if (move) move.pieces = pieces;
+    this.worker.postMessage({ type: "end", id: this.id });
+  }
   /** Forget everything signed so far (Pause and Clear buttons). */
   drop() { this.moves.clear(); }
 
@@ -64,7 +69,7 @@ export class FlowClient {
     if (!move) return; // dropped
     const timed = (w) => w && { ...w, frames: w.to - w.from, startT: move.times[w.from], endT: move.times[w.to - 1] };
     if (m.type === "word") { move.words++; this.onWord(timed(m.word)); }
-    if (m.type === "end") { this.moves.delete(m.id); this.onEnd({ guess: timed(m.guess), words: move.words, skipped: m.skipped }); }
+    if (m.type === "end") { this.moves.delete(m.id); this.onEnd({ guess: timed(m.guess), words: move.words, pieces: move.pieces, skipped: m.skipped }); }
   }
   _stop(message) {
     const was = this.ready;

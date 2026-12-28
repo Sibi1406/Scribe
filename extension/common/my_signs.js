@@ -3,6 +3,8 @@
 
 // How sure = sigmoid(a * log(model score) + b). Calibrated on the 750 Kaggle test-person clips.
 const SURE = [1.26, 4];
+/** The same for the short windows of flowing signing. Stricter, because a movement has many windows that fit no sign. */
+export const windowSure = (p) => 1 / (1 + Math.exp(-(1.26 * Math.log(p + 1e-6) + 2.5)));
 export const MAX_SIGNS = 30;
 export const DEFAULT_LIST = ["hello", "thankyou", "please", "water", "drink", "tomorrow", "sleep", "think", "mom", "dad"];
 /** Ready-made lists for the panel (at most MAX_SIGNS each). Signs this model doesn't know are left out. */
