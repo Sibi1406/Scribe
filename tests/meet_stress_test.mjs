@@ -49,7 +49,7 @@ const fr = (sh) => { const frames = []; for (let t = 0; t < 20; t++) { const f =
   for (let i = 0; i < 21; i++) f[522 + i] = [0.3 + 0.01 * i + 0.01 * t + sh, 0.4 - 0.005 * i - sh, 0]; frames.push(f); } return frames; };
 await f.evaluate(async () => { // five signs, then one more from the pretend hands
   const e = __scribeEngine, l = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json(), num = (w) => +Object.keys(l).find((k) => l[k] === w); e.newSentence();
-  for (const w of ["hello", "mom", "dad", "fish", "moon"]) { const o = [[num(w), 0.9]], t = performance.now(); e.gotSign({ word: w, conf: 0.9, chance: 0.9, top3: o, options: o, frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t }); }
+  for (const w of ["hello", "mom", "dad", "fish", "moon"]) { const o = [[num(w), 0.9]], t = performance.now(); e.gotSign({ word: w, conf: 0.9, top3: o, options: o, frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t }); }
 });
 await f.evaluate(`__scribeEngine.classifyFrames(${JSON.stringify(fr(0))})`);
 await meet.waitForTimeout(600);

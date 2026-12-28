@@ -23,7 +23,7 @@ const sign = (list) => f.evaluate(async (list) => {
   let last = 0;
   for (const options of list) {
     const o = options.map(([w, s]) => [num[w], s]), t = last = performance.now();
-    e.gotSign({ word: options[0][0], conf: options[0][1], chance: options[0][1], top3: o.slice(0, 3), options: o, frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t });
+    e.gotSign({ word: options[0][0], conf: options[0][1], top3: o.slice(0, 3), options: o, frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t });
     steps.push(e.st.words.join(" ")); await new Promise((ok) => setTimeout(ok, 300));
   }
   while (!e.st.sentence && performance.now() - last < 6000) await new Promise((ok) => setTimeout(ok, 30));
@@ -39,10 +39,13 @@ r = await sign([[["hello", 0.9]]]);
 check("1 word: a longer wait for the next sign", r.sentence && r.after > 2300 && r.after < 3100, `${r.after} ms: ${r.sentence}`);
 r = await sign([[["giraffe", 0.8], ["yes", 0.02]], [["airplane", 0.9]]]);
 check("clear signs stay, also when they don't usually go together", r.words === "giraffe airplane", r.words);
-r = await sign([[["owl", 0.3], ["clown", 0.03]]]);
+r = await sign([[["owl", 0.2], ["clown", 0.03]]]);
 check("an unsure sign that stands alone gives no word and no sentence", !r.words && !r.sentence, r.words);
 
 r = await sign([[["help", 0.2]], [["help", 0.17]], [["help", 0.22]]]);
+const hint = await f.evaluate(async () => { const e = __scribeEngine; e.newSentence(); e.st.error = ""; const l = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json(), n = +Object.keys(l).find((k) => l[k] === "help"), t = performance.now();
+  e.gotSign({ word: "help", conf: 0.3, top3: [[n, 0.3]], options: [[n, 0.3]], frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t }); await new Promise((ok) => setTimeout(ok, 350)); return document.getElementById("hint").textContent; });
+check("an unsure guess is named, so you can sign it again", /help/.test(hint), hint);
 check("the same unsure sign tried 3 times counts together", r.words === "help", r.steps.join(" > "));
 r = await sign([[["please", 0.9]], [["help", 0.8]], [["minemy", 0.3]], [["please", 0.22]]]);
 check("a weak repeat, and a weak MY next to PLEASE, are left out", r.words === "please help", r.words);
@@ -63,7 +66,7 @@ r = await f.evaluate(async () => {
     const x = 0.35 + 0.1 * Math.sin(i), hand = body.map((p, k) => (k >= 68 ? [x + (k % 5) * 0.01, 0.5 + (k % 4) * 0.01] : p)); hand[67] = [x, 0.5];
     e.feed(hand, performance.now()); up ||= e.st.state === "signing";
     if (!given && up) { e.S.threshold = 0.5; given = performance.now(); const l = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json(), n = +Object.keys(l).find((k) => l[k] === "hello");
-      e.gotSign({ word: "hello", conf: 0.9, chance: 0.9, top3: [[n, 0.9]], options: [[n, 0.9]], frames: 8, reason: "test", startT: given - 900, endT: given, lastMoveT: given }); }
+      e.gotSign({ word: "hello", conf: 0.9, top3: [[n, 0.9]], options: [[n, 0.9]], frames: 8, reason: "test", startT: given - 900, endT: given, lastMoveT: given }); }
     await new Promise((ok) => setTimeout(ok, 100));
   }
   return { up, state: e.st.state, words: e.st.words.join(" "), sentence: e.st.sentence, after: Math.round(performance.now() - given) };
