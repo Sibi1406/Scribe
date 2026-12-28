@@ -100,22 +100,32 @@ export class Language {
 
 /** The most likely row of words. signs = [{options: [[word, model score 0..1], ...]}, ...] in the order they were signed.
  *  weight = how much the neighbours count, against what the hands show; doubt = below about this score a sign is left out.
+ *  lone = a word without neighbours needs at least this score: nothing else speaks for it.
  *  ended = the sentence is complete, so its last word must also fit at the end ("help me", not "help my").
  *  Returns one word or null (left out) per sign. */
-export function bestRow(language, signs, { weight = 0.5, doubt = 0.08, ended = false } = {}) {
+export function bestRow(language, signs, { weight = 0.5, doubt = 0.2, lone = 0.4, ended = false } = {}) {
   const usual = -Math.log(language.words); // a word that is neither likely nor unlikely here
   let paths = [{ prev: null, score: 0, row: [] }];
   for (const { options } of signs) {
     const next = new Map();
     const keep = (p) => { const old = next.get(p.prev); if (!old || p.score > old.score) next.set(p.prev, p); };
     for (const p of paths) {
-      keep({ prev: p.prev, score: p.score + Math.log(doubt), row: [...p.row, null] });
-      for (const [w, s] of options) if (w !== p.prev) keep({ prev: w, score: p.score + Math.log(s + 1e-6) + weight * (language.follow(p.prev, w) - usual), row: [...p.row, w] });
+      keep({ ...p, score: p.score + Math.log(doubt), row: [...p.row, null] });
+      for (const [w, s] of options) {
+        if (w === p.prev) continue;
+        let near = language.follow(p.prev, w) - usual;
+        if (p.prev === null) near = Math.min(0, near); // the start of a sentence can speak against a word, but not for it
+        keep({ prev: w, score: p.score + Math.log(s + 1e-6) + weight * near, row: [...p.row, w] });
+      }
     }
     paths = [...next.values()].sort((a, b) => b.score - a.score).slice(0, 60);
   }
   if (ended) for (const p of paths) p.score += weight * (language.follow(p.prev, null) - Math.log(0.25));
-  return paths.reduce((a, b) => (b.score > a.score ? b : a)).row;
+  const { row } = paths.reduce((a, b) => (b.score > a.score ? b : a));
+  if (row.filter(Boolean).length > 1) return row;
+  // no neighbours: only what the hands show counts, so rare signs have the same chance as common ones
+  const top = signs.map(({ options }) => options[0]?.[1] ?? 0), at = top.indexOf(Math.max(...top));
+  return signs.map(({ options }, i) => (i === at && top[i] >= lone ? options[0][0] : null));
 }
 
 // MY (flat hand on the chest) and ME (a finger pointing at the chest) are easy to mix up, for people and for the model.

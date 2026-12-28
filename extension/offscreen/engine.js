@@ -8,6 +8,7 @@ import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } 
 import { Segmenter } from "../common/segmenter.js";
 import { raised89, StillTracker, classify89, oneHandTwice } from "../common/recognizer.js";
 import { Language, bestRow, meOrMy } from "../common/language.js";
+import { singleChance, scaled } from "../common/check.js";
 import { makeSentence, aiStatus, aiStart, glossToWords, wordText } from "../common/sentence.js";
 import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
@@ -198,12 +199,12 @@ const SIGN_CUT = { STILL_MS: 250, MAX_MS: 3000 }, FLOW_CUT = { STILL_MS: 700, MA
 let flowing = false;    // how the current movement is read
 let single, pieces = []; // the same movement, also cut into single signs: read when flowing signing finds no word in it
 const flow = new FlowClient({
-  onWord: (w) => heard(w, true),
+  onWord: heard,
   onEnd: async ({ guess, words, pieces }) => {
     try {
       if (words || paused) return;
       for (const p of pieces) await classify({ ...p, reason: p.reason + ", one sign" });
-      if (!pieces.length && guess) heard(guess, false); // nothing was sure enough: show the best guess as "?"
+      if (!pieces.length && guess) heard({ ...guess, chance: 0, options: [] }); // nothing was sure enough: show the best guess as "?"
     } finally { reading = Math.max(0, reading - 1); }
   },
   onProblem: (message) => { log("flowing signing stopped:", message); reading = 0; seg.reset(); },
@@ -235,10 +236,10 @@ function followMovement(f, raised, now, wasSigning, isStill) {
   if (wasSigning && !seg.signing) { reading++; flow.end(pieces); lastMovements.push(movement); if (lastMovements.length > 40) lastMovements.shift(); }
 }
 
-function heard(w, used) {
+function heard(w) {
   if (paused) return;
   const top3 = w.top3.map(([i, v]) => [i, v]);
-  gotSign({ word: labels[w.word], conf: w.sure, used, top3, options: w.options, frames: w.frames, reason: "flowing", part: "window", startT: w.startT, endT: w.endT, lastMoveT: w.endT });
+  gotSign({ word: labels[w.word], conf: w.sure, chance: w.chance, top3, options: w.options, frames: w.frames, reason: "flowing", part: "window", startT: w.startT, endT: w.endT, lastMoveT: w.endT });
 }
 
 // ------------------------------------------------------------------ model
@@ -266,21 +267,25 @@ const MAX_WORDS = 6; // longer runs make poor sentences and captions
 async function classify(segment) {
   const t0 = performance.now();
   const r = await classify89(tf, model, segment.frames, { mine: mySigns.mine, also: tester.mode === "signs" ? mySigns.variants : null });
+  // the flowing model looks at the same pictures: if it doesn't agree, this is probably a sign Scribe doesn't know
+  const theirs = await flow.score(r.frames);
+  const chance = theirs ? singleChance({ p: r.top3[0][1], next: r.top3[1]?.[1] ?? 0, second: theirs[r.best] }) : r.conf;
   segment.part = r.part;
   st.modelMs = Math.round(performance.now() - t0);
   const base = { word: labels[r.base.best], conf: +r.base.conf.toFixed(3) }; // the model without a list, for comparison
   const others = Object.fromEntries(Object.entries(r.others).map(([k, v]) => [k, { word: labels[v.best], conf: +v.conf.toFixed(3) }]));
-  gotSign({ word: labels[r.best], conf: r.conf, used: r.conf >= S.threshold, top3: r.top3, options: r.options, base, others, frames: segment.frames.length, handFrames: segment.handFrames,
+  gotSign({ word: labels[r.best], conf: r.conf, chance, top3: r.top3, options: scaled(r.options, chance), base, others, frames: segment.frames.length, handFrames: segment.handFrames,
     reason: segment.reason, part: segment.part, startT: segment.startT, endT: segment.endT, lastMoveT: segment.lastMoveT });
 }
 
-/** One sign was recognised (from a cut-out sign or from flowing signing). used = sure enough to be a word. */
-function gotSign({ word, conf, used, top3: best3, options, base, others, frames, handFrames, reason, part, startT, endT, lastMoveT }) {
+/** One sign was recognised (from a cut-out sign or from flowing signing). conf = the model's score, chance = how likely it is right (check.js). */
+function gotSign({ word, conf, chance, top3: best3, options, base, others, frames, handFrames, reason, part, startT, endT, lastMoveT }) {
+  const used = chance >= limits().lone; // sure enough to be a word without any help from its neighbours
   showThinking(best3, used);
   log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${frames} frames, ${reason})`);
   // keep the last 100 guesses (with top 3) so the popup can download them as a log
   const top3 = best3.map(([i, v]) => `${labels[i]} ${(v * 100).toFixed(0)}%`);
-  engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), top3, mySigns: mySigns.mode, base, frames, handFrames, part,
+  engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), chance: +chance.toFixed(3), top3, mySigns: mySigns.mode, base, frames, handFrames, part,
     ms: Math.round((endT ?? 0) - (startT ?? 0)), reason, used, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
   if (engineLog.length > 100) engineLog.shift();
   store.set({ engineLog });
@@ -289,7 +294,7 @@ function gotSign({ word, conf, used, top3: best3, options, base, others, frames,
     delayMs: Math.round(doneT - (lastMoveT ?? endT)), modelMs: st.modelMs, startT, doneT });
   if (tester.blocksWords) { st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`; publish(true); return; } // sign / idle test: no captions
   if (st.sentence) newSentence(); // the last sentence is done: a new one starts
-  signs.push({ options: options.map(([i, v]) => [labels[i], v]), sure: used });
+  signs.push({ options: options.map(([i, v]) => [labels[i], v]) });
   const before = st.words.join(" ");
   readRow();
   if (st.words.join(" ") === before) { // nothing new: an unsure sign, or the same word again
@@ -311,10 +316,12 @@ function gotSign({ word, conf, used, top3: best3, options, base, others, frames,
 }
 
 // ------------------------------------------------------------------ words of the current sentence
-let signs = []; // every sign of this sentence with its best guesses: [{options: [[word, score], ...], sure}, ...]
+let signs = []; // every sign of this sentence with its best guesses: [{options: [[word, score], ...]}, ...]
+/** How sure a word must be. The "sure" slider (normally 50%) moves both limits. */
+const limits = () => ({ lone: Math.min(0.95, Math.max(0.05, S.threshold - 0.1)), doubt: Math.min(0.9, 0.4 * S.threshold) });
 /** Reads all signs of the sentence again: a new word can correct the ones before it ("college meet" -> "nice meet"). */
 function readRow(ended = false) {
-  const row = bestRow(language, signs, { ended }).filter(Boolean);
+  const row = bestRow(language, signs, { ended, ...limits() }).filter(Boolean);
   st.words = meOrMy(row, ended).filter((w, i, a) => w !== a[i - 1]);
 }
 function newSentence() {

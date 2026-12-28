@@ -53,6 +53,10 @@ check("most words of the sentences are right", wrong / total < 0.4, `word error 
 check("words appear while you are still signing", early > 0, `${early} of ${shown}`);
 check("the camera loop is not held up", busy < 50, `slowest picture ${busy.toFixed(1)} ms`);
 
+const strange = take("unknown", 12); let wrongWords = 0; // signs Scribe doesn't know
+for (const u of strange) { const r = await play(u); await meet.waitForTimeout(500); const w = await f.evaluate(() => __scribeEngine.st.words.join(" ")); if (w) { wrongWords++; console.log("   unknown sign ->", w); } }
+if (strange.length) check("signs Scribe doesn't know rarely show a word", wrongWords / strange.length <= 0.34, `${wrongWords} of ${strange.length}`);
+
 const single = take("single", 1)[0], sentence = take("sentences", 1)[0];
 await play(sentence); await f.waitForFunction(() => __scribeEngine.st.sentence, null, { timeout: 6000 }).catch(() => {});
 check("a sentence is made after the pause", !!(await f.evaluate(() => __scribeEngine.st.sentence)), await f.evaluate(() => __scribeEngine.st.sentence));

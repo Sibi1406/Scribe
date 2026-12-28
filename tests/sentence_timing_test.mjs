@@ -23,7 +23,7 @@ const sign = (list) => f.evaluate(async (list) => {
   let last = 0;
   for (const options of list) {
     const o = options.map(([w, s]) => [num[w], s]), t = last = performance.now();
-    e.gotSign({ word: options[0][0], conf: options[0][1], used: options[0][1] >= 0.5, top3: o.slice(0, 3), options: o, frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t });
+    e.gotSign({ word: options[0][0], conf: options[0][1], chance: options[0][1], top3: o.slice(0, 3), options: o, frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t });
     steps.push(e.st.words.join(" ")); await new Promise((ok) => setTimeout(ok, 300));
   }
   while (!e.st.sentence && performance.now() - last < 6000) await new Promise((ok) => setTimeout(ok, 30));
@@ -39,8 +39,8 @@ r = await sign([[["hello", 0.9]]]);
 check("1 word: a longer wait for the next sign", r.sentence && r.after > 2300 && r.after < 3100, `${r.after} ms: ${r.sentence}`);
 r = await sign([[["giraffe", 0.8], ["yes", 0.02]], [["airplane", 0.9]]]);
 check("clear signs stay, also when they don't usually go together", r.words === "giraffe airplane", r.words);
-r = await sign([[["owl", 0.04], ["clown", 0.03]]]);
-check("a very unsure sign gives no word and no sentence", !r.words && !r.sentence, r.words);
+r = await sign([[["owl", 0.3], ["clown", 0.03]]]);
+check("an unsure sign that stands alone gives no word and no sentence", !r.words && !r.sentence, r.words);
 
 // the hands stay up and keep moving, but no new word comes: the sentence still comes
 r = await f.evaluate(async () => {
@@ -51,7 +51,7 @@ r = await f.evaluate(async () => {
     const x = 0.35 + 0.1 * Math.sin(i), hand = body.map((p, k) => (k >= 68 ? [x + (k % 5) * 0.01, 0.5 + (k % 4) * 0.01] : p)); hand[67] = [x, 0.5];
     e.feed(hand, performance.now()); up ||= e.st.state === "signing";
     if (!given && up) { e.S.threshold = 0.5; given = performance.now(); const l = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json(), n = +Object.keys(l).find((k) => l[k] === "hello");
-      e.gotSign({ word: "hello", conf: 0.9, used: true, top3: [[n, 0.9]], options: [[n, 0.9]], frames: 8, reason: "test", startT: given - 900, endT: given, lastMoveT: given }); }
+      e.gotSign({ word: "hello", conf: 0.9, chance: 0.9, top3: [[n, 0.9]], options: [[n, 0.9]], frames: 8, reason: "test", startT: given - 900, endT: given, lastMoveT: given }); }
     await new Promise((ok) => setTimeout(ok, 100));
   }
   return { up, state: e.st.state, words: e.st.words.join(" "), sentence: e.st.sentence, after: Math.round(performance.now() - given) };

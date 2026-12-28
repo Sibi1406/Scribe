@@ -6,6 +6,7 @@
 
 import { dominantFlip, features89, N_FEATURES } from "./preprocess.js";
 import { windowSure } from "./my_signs.js";
+import { windowChance, scaled } from "./check.js";
 
 export const SECONDS = [0.4, 0.6, 0.8, 1.1, 1.4, 2.0];
 
@@ -59,12 +60,14 @@ export class WordPicker {
 }
 
 /** Reads one movement picture by picture. predict(features, how many windows) returns the model's numbers for all of them.
- *  only = numbers of the signs on the "My signs" list, or null for all signs. */
+ *  only = numbers of the signs on the "My signs" list, or null for all signs.
+ *  second(frames) = what the main model says about the same pictures: a second opinion on every word that was found. */
 export class FlowReader {
-  constructor(predict, { pictures = 32, seconds = SECONDS } = {}) { Object.assign(this, { predict, pictures, seconds }); this.start(); }
+  constructor(predict, { pictures = 32, seconds = SECONDS, second = null } = {}) { Object.assign(this, { predict, pictures, seconds, second }); this.start(); }
 
   start({ least, cost, only = null } = {}) {
     this.frames = []; this.up = []; this.t = []; this.lastUp = -1; this.guess = null; this.only = only;
+    this.seen = []; // every scored window of the last seconds: {from, to, p = the scores of all signs}
     this.picker = new WordPicker({ least, cost });
   }
 
@@ -91,17 +94,34 @@ export class FlowReader {
     if (up) this.lastUp = n - 1;
     const cut = skip || n - 1 - this.lastUp > 1 ? [] // too busy, or the hands are down
       : this._windows().filter(({ from }) => this.up.slice(from).filter(Boolean).length >= Math.max(2, 0.5 * (n - from)));
-    if (!cut.length) return this.picker.push([], t);
+    if (!cut.length) return this._check(this.picker.push([], t));
     const step = this.pictures * N_FEATURES, x = new Float32Array(cut.length * step);
     cut.forEach((w, k) => x.set(features89(dominantFlip(this.frames.slice(w.from)), this.pictures), k * step));
     const all = await this.predict(x, cut.length), count = all.length / cut.length;
-    const windows = cut.map((w, k) => ({ ...w, ...this._best(all.subarray(k * count, (k + 1) * count)) }));
+    const windows = cut.map((w, k) => {
+      const p = all.slice(k * count, (k + 1) * count);
+      this.seen.push({ from: w.from, to: n, p });
+      return { ...w, ...this._best(p) };
+    });
+    while (this.seen[0].to < n - 100) this.seen.shift();
     for (const w of windows) if (!this.guess || w.sure > this.guess.sure) this.guess = { ...w, to: n };
-    return this.picker.push(windows, t);
+    return this._check(this.picker.push(windows, t));
   }
 
   /** The movement is over: the last words, and the surest window of all (also when it was not sure enough to be a word). */
-  finish() { return { words: this.picker.finish(), guess: this.guess }; }
+  async finish() { return { words: await this._check(this.picker.finish()), guess: this.guess }; }
+
+  /** Adds `chance` to every word: how likely it is right, and not a sign Scribe doesn't know (see check.js). */
+  async _check(words) {
+    for (const w of words) {
+      const id = w.word, middle = (w.from + w.to) / 2, near = this.seen.filter((s) => s.from <= middle && s.to >= middle), own = near.find((s) => s.from === w.from && s.to === w.to);
+      const share = near.reduce((sum, s) => sum + s.p[id], 0) / near.length, next = w.top3[1]?.[1] ?? 0;
+      const second = this.second ? (await this.second(this.frames.slice(w.from, w.to)))[id] : own.p[id];
+      w.chance = windowChance({ p: w.top3[0][1], next, second, share, size: w.size });
+      w.options = scaled(w.options, w.chance);
+    }
+    return words;
+  }
 
   /** options = the 12 best signs, for the neighbour check (see bestRow() in language.js) */
   _best(p) {

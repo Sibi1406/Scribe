@@ -52,7 +52,7 @@ export class StillTracker {
 
 /** Classify one cut-out sign. Long pieces: also try start / middle / end parts and keep the surest.
  *  mine = "My signs" list (see my_signs.js) or null for all signs.
- *  Returns {best, conf, probs, part, top3: [[index, p], ...], base: {best, conf}, others}.
+ *  Returns {best, conf, probs, frames (the part that was read), part, top3: [[index, p], ...], base: {best, conf}, others}.
  *  base = what the model says without a list; also = {name: list, ...} judges the same sign with other lists too
  *  (returned as others = {name: {best, conf}}), so the ways can be compared on exactly the same signing. */
 export async function classify89(tf, model, frames, { windows = true, mine = null, also = null } = {}) {
@@ -86,7 +86,7 @@ export async function classify89(tf, model, frames, { windows = true, mine = nul
   };
   const others = {};
   for (const [name, list] of Object.entries(also ?? {})) if (list) { const { win } = judgeAll(list); others[name] = { best: win.order[0][0], conf: win.sure }; }
-  if (!mine) return { ...base, probs, part: names[pick], top3: order.slice(0, 3).map((i) => [i, probs[i]]), options: best12(order.map((i) => [i, probs[i]])), base, others };
+  if (!mine) return { ...base, probs, frames: parts[pick], part: names[pick], top3: order.slice(0, 3).map((i) => [i, probs[i]]), options: best12(order.map((i) => [i, probs[i]])), base, others };
   const { win, part: wj } = judgeAll(mine);
-  return { best: win.order[0][0], conf: win.sure, probs: probsOf(wj), part: names[wj], top3: win.order.slice(0, 3), options: best12(win.order), base, others };
+  return { best: win.order[0][0], conf: win.sure, probs: probsOf(wj), frames: parts[wj], part: names[wj], top3: win.order.slice(0, 3), options: best12(win.order), base, others };
 }

@@ -4,13 +4,16 @@
 const START_WAIT_MS = 30000;
 const MIN_GAP_MS = 70; // the model learned at 7.5 and 10 pictures a second: pictures that come faster than this are left out
 
+const pack = (frame) => new Float32Array(frame.flatMap((p) => [p[0], p[1]]));
+
 export class FlowClient {
   /** onWord(word) = a word is sure; onEnd({guess, words, pieces}) = the movement is over (guess = the surest window, or null; words = how many were sure).
    *  Both also give startT / endT (when that sign was made). onProblem(message) = the worker stopped. */
   constructor({ onWord, onEnd, onProblem }) {
     Object.assign(this, { onWord, onEnd, onProblem });
     this.ready = false; this.info = null; this.worker = null;
-    this.id = 0; this.moves = new Map(); // movements the worker is still reading: id -> {times, words}
+    this.asked = new Map(); // questions to the worker (score) that wait for an answer: id -> resolve
+    this.askId = 0; this.id = 0; this.moves = new Map(); // movements the worker is still reading: id -> {times, words}
   }
 
   /** labels = the signs of the main model; the flowing model must know the same ones. */
@@ -44,7 +47,7 @@ export class FlowClient {
     if (t - this.lastT < MIN_GAP_MS) return;
     this.lastT = t;
     this.moves.get(this.id)?.times.push(t);
-    this.worker.postMessage({ type: "frame", id: this.id, up, t, points: new Float32Array(frame.flatMap((p) => [p[0], p[1]])) });
+    this.worker.postMessage({ type: "frame", id: this.id, up, t, points: pack(frame) });
   }
   /** The movement is over. pieces = the same movement cut into single signs, given back in onEnd. */
   end(pieces = []) {
@@ -52,10 +55,18 @@ export class FlowClient {
     if (move) move.pieces = pieces;
     this.worker.postMessage({ type: "end", id: this.id });
   }
+  /** What the flowing model says about these pictures (89 points each): the scores of all signs, or null if it can't answer. */
+  score(frames) {
+    if (!this.ready) return Promise.resolve(null);
+    const id = ++this.askId;
+    this.worker.postMessage({ type: "score", id, points: frames.map(pack) });
+    return new Promise((resolve) => this.asked.set(id, resolve));
+  }
   /** Forget everything signed so far (Pause and Clear buttons). */
   drop() { this.moves.clear(); }
 
   _answer(m) {
+    if (m.type === "score") { this.asked.get(m.id)?.(m.scores); this.asked.delete(m.id); return; }
     const move = this.moves.get(m.id);
     if (!move) return; // dropped
     const timed = (w) => w && { ...w, frames: w.to - w.from, startT: move.times[w.from], endT: move.times[w.to - 1] };
@@ -65,6 +76,8 @@ export class FlowClient {
   _stop(message) {
     const was = this.ready;
     this.ready = false; this.moves.clear(); this.worker?.terminate();
+    for (const resolve of this.asked.values()) resolve(null);
+    this.asked.clear();
     if (was) this.onProblem(message);
   }
 }
