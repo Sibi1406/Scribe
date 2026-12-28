@@ -3,8 +3,8 @@ const $ = (id) => document.getElementById(id);
 const page = (p) => chrome.runtime.getURL(p);
 
 function showStatus(s, on) {
-  if (!on) return ($("status").textContent = "Off. Switch it on, then join a Meet call.");
-  if (!s || s.state === "off" || Date.now() - (s.at || 0) > 10000) return ($("status").textContent = "Waiting for a Meet call. Join one and the Scribe panel appears on the left.\n(Meet tab opened before switching on? Reload it once.)");
+  if (!on) return ($("status").textContent = "Off. Switch it on, then join a call in Meet, Teams or Zoom in this browser.");
+  if (!s || s.state === "off" || Date.now() - (s.at || 0) > 10000) return ($("status").textContent = "Waiting for a call. Join one in this browser and the Scribe panel appears on the left.\n(Meeting tab opened before switching on? Reload it once.)");
   const age = (Date.now() - (s.at || 0)) / 1000;
   const lines = [];
   if (s.state === "error") {

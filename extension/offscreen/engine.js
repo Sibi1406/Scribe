@@ -12,6 +12,7 @@ import { makeSentence, aiStatus, aiStart, glossToWords, wordText } from "../comm
 import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
 import { FlowClient } from "./flow_client.js";
+import { openCamera } from "./camera_source.js";
 
 // The engine runs in a small extension frame inside the Meet tab (week 6.1), so it can use chrome.storage.
 const store = {
@@ -31,7 +32,7 @@ const S = {               // settings (from the popup, chrome.storage)
 };
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
 const log = (...a) => console.log("[Scribe engine]", ...a);
-let landmarker, model, labels, language, seg, track, running = true;
+let landmarker, model, labels, language, seg, camera, running = true;
 let lastWordT = 0, sentenceTimer = null, paused = false;
 const fpsTimes = [], mpTimes = [];
 
@@ -84,8 +85,7 @@ async function start() {
   try { landmarker = await make(S.delegate); } catch (e) { log("GPU failed, using CPU", e?.message); landmarker = await make("CPU"); }
 
   const [cw, ch] = S.camera.split("x").map(Number);
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: cw, height: ch }, audio: false });
-  track = stream.getVideoTracks()[0];
+  camera = await openCamera(cw, ch);
   // Tuned on 750 real test-person clips replayed at 7-10 fps (v0.6.12): start on 1 raised-hand frame,
   // keep a piece if it has hands for ~0.25 s, end after 0.25 s of still hands (0.3 s window).
   const cut = { GAP_MS: S.gapMs, START_FRAMES: 1, MIN_HAND_FRAMES: 2, ...SIGN_CUT };
@@ -93,19 +93,19 @@ async function start() {
   setCaption(""); // no old sentence from the last call
   st.state = "waiting";
   publish(true);
-  log("running", track.label);
+  log("running", camera.label);
   frameLoop();
 }
 
-// Frames come straight from the camera track. maxBufferSize 1 = always the newest frame (old ones are dropped).
+// Always the newest picture: the ones that came while MediaPipe was busy are dropped (camera_source.js).
 async function frameLoop() {
-  const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
   const canvas = new OffscreenCanvas(2, 2), ctx = canvas.getContext("2d");
   while (running) {
-    const { value: frame, done } = await reader.read();
-    if (done) break;
+    const frame = await camera.next();
+    if (!frame) break;
     try {
-      if (canvas.width !== frame.displayWidth) { canvas.width = frame.displayWidth; canvas.height = frame.displayHeight; }
+      const w = frame.displayWidth ?? frame.width, h = frame.displayHeight ?? frame.height;
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       ctx.drawImage(frame, 0, 0);
       const now = performance.now();
       const t0 = performance.now();

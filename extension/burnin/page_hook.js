@@ -1,5 +1,6 @@
-// Runs INSIDE the Meet page (world: MAIN), before Meet's own code.
-// It wraps navigator.mediaDevices.getUserMedia:
+// Runs INSIDE the meeting page (world: MAIN), before the site's own code: Google Meet, Microsoft Teams, Zoom and
+// the other sites in manifest.json. It runs in every frame, because Zoom's meeting sits in a frame inside the page.
+// It wraps navigator.mediaDevices.getUserMedia (comments say "Meet" for whichever site it is):
 //  - burn-in on: Meet receives a copy of the camera video with the caption drawn on it,
 //    so everyone in the call sees the caption.
 //  - voice on (week 4): Meet receives a copy of the microphone with Scribe's spoken words mixed in,
@@ -26,6 +27,7 @@
       for (const m of mixes) m.micGain.gain.value = state.voiceMode === "only" || !m.original.enabled ? 0 : 1;
     }
     if (e.data.type === "askCall") callState();
+    if (e.data.type === "wantPicture") pictureWidth = e.data.width;
     if (e.data.type === "speak") speak(e.data.samples, e.data.rate, e.data.label, e.data.sentAt);
     if (e.data.type === "caption") state.caption = String(e.data.text ?? ""); // used by later weeks
   });
@@ -69,6 +71,18 @@
     ctx.textAlign = "start";
   }
 
+  // Some sites don't let the Scribe panel open the camera. Then it asks for pictures (offscreen/camera_source.js), and
+  // gets the next one here, before the caption is drawn on it.
+  let pictureWidth = 0;
+  function sendPicture(canvas, w, h) {
+    if (!pictureWidth) return;
+    const width = Math.min(pictureWidth, w), small = new OffscreenCanvas(width, Math.round((h * width) / w));
+    pictureWidth = 0;
+    small.getContext("2d").drawImage(canvas, 0, 0, small.width, small.height);
+    const picture = small.transferToImageBitmap();
+    window.postMessage({ source: "scribe-page", type: "picture", picture }, "*", [picture]);
+  }
+
   // Preferred way (Chrome): read frames with MediaStreamTrackProcessor, write with
   // MediaStreamTrackGenerator. Keeps running when the Meet tab is in the background.
   function burnInWithBreakout(track) {
@@ -83,6 +97,7 @@
           ctx = canvas.getContext("2d");
         }
         ctx.drawImage(frame, 0, 0, w, h);
+        sendPicture(canvas, w, h);
         drawCaption(ctx, w, h);
         const out = new VideoFrame(canvas, { timestamp: frame.timestamp, duration: frame.duration ?? undefined });
         frame.close();
@@ -110,6 +125,7 @@
         canvas.width = video.videoWidth; canvas.height = video.videoHeight;
       }
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (video.videoWidth) sendPicture(canvas, canvas.width, canvas.height);
       drawCaption(ctx, canvas.width, canvas.height);
     }, 1000 / fps);
     return canvas.captureStream(fps).getVideoTracks()[0];
@@ -119,21 +135,37 @@
     const useBreakout = "MediaStreamTrackProcessor" in window && "MediaStreamTrackGenerator" in window;
     const out = useBreakout ? burnInWithBreakout(original) : burnInWithCanvas(original);
     log("burn-in active using", useBreakout ? "MediaStreamTrackProcessor" : "canvas.captureStream");
-    // When Meet turns the camera off it stops OUR track; also stop the real camera.
-    const stop = out.stop.bind(out);
-    out.stop = () => { original.stop(); stop(); trackDone(out); };
-    original.addEventListener("ended", () => { stop(); trackDone(out); });
-    trackLive(out);
-    selfTracks.add(out);
-    const clone = out.clone.bind(out); // Meet may show a copy of the track in your self-view
-    out.clone = () => { const c = clone(); selfTracks.add(c); return c; };
-    // Meet asks the track about itself; answer with the real camera's details.
-    out.getSettings = () => original.getSettings();
-    out.getCapabilities = () => (original.getCapabilities ? original.getCapabilities() : {});
-    out.getConstraints = () => original.getConstraints();
-    out.applyConstraints = (c) => original.applyConstraints(c);
-    Object.defineProperty(out, "label", { get: () => original.label });
+    follow(out, original, { onCopy: (t) => selfTracks.add(t) });
     return out;
+  }
+
+  // Makes our track `out` behave like the real camera or mic track `original`.
+  // Sites also make copies (clone) of it, for the self-view or a preview, and may stop one copy and keep using another.
+  // So the real camera or mic is only switched off when the last copy is stopped.
+  function follow(out, original, { onCopy, onEnd } = {}) {
+    const copies = new Map(); // track -> its real stop()
+    const finish = () => { for (const stop of copies.values()) stop(); copies.clear(); trackDone(out); onEnd?.(); };
+    const dress = (t) => {
+      copies.set(t, t.stop.bind(t));
+      onCopy?.(t);
+      t.stop = () => {
+        const stop = copies.get(t);
+        if (!stop) return;
+        copies.delete(t); stop();
+        if (!copies.size) { original.stop(); finish(); }
+      };
+      const clone = t.clone.bind(t);
+      t.clone = () => { const c = clone(); if (copies.has(t)) dress(c); return c; };
+      // The site asks the track about itself; answer with the real device's details.
+      t.getSettings = () => original.getSettings();
+      t.getCapabilities = () => (original.getCapabilities ? original.getCapabilities() : {});
+      t.getConstraints = () => original.getConstraints();
+      t.applyConstraints = (c) => original.applyConstraints(c);
+      Object.defineProperty(t, "label", { get: () => original.label });
+    };
+    dress(out);
+    original.addEventListener("ended", finish);
+    trackLive(out);
   }
 
   // ---- self-view fix --------------------------------------------------------
@@ -165,7 +197,7 @@
   // Your self-view = a mirrored <video> (or <canvas>, if Meet draws it itself). Meet never mirrors other people.
   let lastReport = 0;
   function fixSelfView() {
-    const seen = new Set(), on = state.burnOn && String(state.caption || "").trim();
+    const seen = new Set(), on = liveTracks.size && state.burnOn && String(state.caption || "").trim();
     const report = on && performance.now() - lastReport > 5000 ? { videos: 0, mirrored: 0, mine: 0, covered: 0 } : null;
     if (on) for (const v of document.querySelectorAll("video, canvas")) {
       const isVideo = v.tagName === "VIDEO";
@@ -215,16 +247,7 @@
     const mix = { ctx, dest, micGain, original };
     mixes.add(mix);
     const out = dest.stream.getAudioTracks()[0];
-    const stop = out.stop.bind(out);
-    const end = () => { mixes.delete(mix); stop(); ctx.close().catch(() => {}); trackDone(out); };
-    trackLive(out);
-    out.stop = () => { original.stop(); end(); };
-    original.addEventListener("ended", end);
-    out.getSettings = () => original.getSettings();
-    out.getCapabilities = () => (original.getCapabilities ? original.getCapabilities() : {});
-    out.getConstraints = () => original.getConstraints();
-    out.applyConstraints = (c) => original.applyConstraints(c);
-    Object.defineProperty(out, "label", { get: () => original.label });
+    follow(out, original, { onEnd: () => { mixes.delete(mix); ctx.close().catch(() => {}); } });
     // Meet mutes by setting enabled=false on the track it holds; pass that to the real mic too.
     Object.defineProperty(out, "enabled", {
       get: () => original.enabled,
@@ -239,7 +262,7 @@
   async function speak(samples, rate, label, sentAt) {
     const live = [...mixes].filter((m) => m.original.readyState === "live");
     if (!state.voiceOn) return report("not played: Voice is switched off");
-    if (!live.length) return report("not played: turn on your microphone in Meet to use the voice. Already on? Reload the Meet tab");
+    if (!live.length) return report("not played: turn on your microphone in the call to use the voice. Already on? Reload the call's tab");
     for (const m of live) {
       if (m.ctx.state !== "running") await m.ctx.resume().catch(() => {});
       const buf = m.ctx.createBuffer(1, samples.length, rate); // Web Audio resamples 24 kHz to the call rate
@@ -254,7 +277,7 @@
     const audio = live.map((m) => m.ctx.state).join(",");
     const micOn = live.some((m) => m.original.enabled);
     report(`played into the call (${(samples.length / rate).toFixed(1)} s, mic tracks ${live.length}, audio ${audio}` +
-      `, Meet mic ${micOn ? "ON" : "MUTED - others can't hear it, unmute in Meet"}${state.voiceHear ? ", also on your speakers" : ""})`);
+      `, call mic ${micOn ? "ON" : "MUTED - others can't hear it, unmute in the call"}${state.voiceHear ? ", also on your speakers" : ""})`);
     window.__scribeLastSpeak = { label, at: performance.now(), handoverMs: delay, tracks: live.length };
   }
 
