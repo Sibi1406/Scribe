@@ -137,9 +137,26 @@ function ui() {
     : seen && seen.body < 30 ? "Move back so your face and shoulders are in view"
     : seen && seen.hand > 30 && seen.raised < 10 ? "Raise your hands above the green line"
     : "";
-  if (st.sentence) { $("words").textContent = glossToWords(st.words).join(" "); $("sentence").textContent = st.sentence; }
-  else if (st.words.length) { $("words").textContent = glossToWords(st.words).join(" ") + " …"; $("sentence").textContent = ""; }
+  const early = soonWords();
+  if (early.length) showWords(st.sentence ? [] : st.words, early);
+  else if (st.sentence) { $("words").textContent = glossToWords(st.words).join(" "); $("sentence").textContent = st.sentence; }
+  else if (st.words.length) showWords(st.words, []);
+  else if ($("words").querySelector("i")) $("words").textContent = "…"; // the grey word is taken back
   if (st.lastWord && st.lastWord.startsWith("?")) $("words").title = "Last unsure guess: " + st.lastWord;
+}
+/** All words of the sentence, with the ones that are not fixed yet. [] when they add nothing. */
+function soonWords() {
+  if (!soon.length || paused || tester.blocksWords) return [];
+  const before = st.sentence ? [] : st.words;
+  const row = bestRow(language, [...(st.sentence || (!st.words.length && performance.now() - lastSignT > 6000) ? [] : signs), ...soon], limits()).filter(Boolean), all = meOrMy(row).filter((w, i, a) => w !== a[i - 1]);
+  return all.join(" ") === before.join(" ") ? [] : all;
+}
+/** sure = the fixed words. early = all words as they look now: the ones after the fixed words are grey. */
+function showWords(sure, early) {
+  const all = early.length ? early : sure, same = all.findIndex((w, i) => w !== sure[i]), k = same < 0 ? all.length : same, grey = document.createElement("i");
+  grey.textContent = glossToWords(all.slice(k)).join(" ");
+  $("words").replaceChildren(glossToWords(all.slice(0, k)).join(" ") + (k && k < all.length ? " " : ""), grey, " …");
+  $("sentence").textContent = "";
 }
 setInterval(ui, 300);
 $("pauseBtn").onclick = () => {
@@ -207,17 +224,19 @@ let flowing = false;    // how the current movement is read
 let single, pieces = []; // the same movement, also cut into single signs: read when flowing signing finds no word in it
 const flow = new FlowClient({
   onWord: heard,
+  onSoon: (words) => { soon = words.filter((w) => w.sure >= limits().lone).map((w) => ({ options: w.options.map(([i, v]) => [labels[i], v]) })); ui(); },
   onEnd: async ({ guess, words, pieces }) => {
     try {
       if (words || paused) return;
       for (const p of pieces) await classify({ ...p, reason: p.reason + ", one sign" });
       if (!pieces.length && guess) heard({ ...guess, options: [] }); // nothing was sure enough: show the best guess as "?"
-    } finally { reading = Math.max(0, reading - 1); }
+    } finally { reading = Math.max(0, reading - 1); soon = []; prepareSentence(); ui(); }
   },
-  onProblem: (message) => { log("flowing signing stopped:", message); reading = 0; seg.reset(); },
+  onProblem: (message) => { log("flowing signing stopped:", message); reading = 0; soon = []; seg.reset(); },
 });
 let reading = 0; // movements that are over, but whose last words are still being worked out
-function dropMovements() { flow.drop(); reading = 0; }
+function dropMovements() { flow.drop(); reading = 0; soon = []; }
+let soon = []; // signs of the running movement that are not fixed yet: the panel shows them in grey
 
 // The hand, mouth and shoulder points of the last 40 movements (no pictures). They stay in this tab's memory and
 // leave it only when you click "Save log", so wrong words can be studied afterwards.
@@ -291,7 +310,7 @@ function gotSign({ word, conf, top3: best3, options, base, others, frames, handF
   // keep the last 100 guesses (with top 3) so the popup can download them as a log
   const top3 = best3.map(([i, v]) => `${labels[i]} ${(v * 100).toFixed(0)}%`);
   engineLog.push({ at: new Date().toISOString(), word, conf: +conf.toFixed(3), top3, mySigns: mySigns.mode, base, frames, handFrames, part,
-    ms: Math.round((endT ?? 0) - (startT ?? 0)), reason, used, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
+    ms: Math.round((endT ?? 0) - (startT ?? 0)), late: Math.round(performance.now() - (endT ?? performance.now())), reason, used, fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)) });
   if (engineLog.length > 100) engineLog.shift();
   store.set({ engineLog });
   const doneT = performance.now();
@@ -301,7 +320,7 @@ function gotSign({ word, conf, top3: best3, options, base, others, frames, handF
   if (st.sentence) newSentence(); // the last sentence is done: a new one starts
   if (!st.words.length && doneT - lastSignT > 6000) signs = []; // old unsure signs don't belong to this try
   lastSignT = doneT;
-  signs.push({ options: options.map(([i, v]) => [labels[i], v]) });
+  signs.push({ options: options.map(([i, v]) => [labels[i], v]) }); soon = [];
   const before = st.words.join(" ");
   readRow();
   if (st.words.join(" ") === before) { // nothing new: an unsure sign, or the same word again
@@ -314,7 +333,7 @@ function gotSign({ word, conf, top3: best3, options, base, others, frames, handF
   st.lastWord = `${now ?? word} (${(conf * 100).toFixed(0)}%)`;
   engineLog[engineLog.length - 1].words = st.words.join(" "); // all words so far, after the neighbour check
   lastWordT = performance.now();
-  publish(true);
+  publish(true); ui();
   clearTimeout(sentenceTimer);
   sentenceTimer = null;
   if (flowing && seg.signing && st.words.length < MAX_WORDS) return; // still signing: processFrame starts the pause when the hands stop
@@ -328,12 +347,14 @@ let signs = []; // every sign of this sentence with its best guesses: [{options:
  *  On a real signer's log, going lower than this mostly added wrong words. */
 const limits = () => ({ lone: Math.min(0.95, 0.8 * S.threshold), doubt: Math.min(0.9, 0.4 * S.threshold) });
 /** Reads all signs of the sentence again: a new word can correct the ones before it ("college meet" -> "nice meet"). */
-function readRow(ended = false) {
+function readRow(ended = false) { st.words = rowOf(ended); }
+function rowOf(ended) {
   const row = bestRow(language, signs, { ended, ...limits() }).filter(Boolean);
-  st.words = meOrMy(row, ended).filter((w, i, a) => w !== a[i - 1]);
+  return meOrMy(row, ended).filter((w, i, a) => w !== a[i - 1]);
 }
 function newSentence() {
   clearTimeout(sentenceTimer); sentenceTimer = null;
+  prepared?.stop.abort(); prepared = null;
   signs = []; st.words = []; st.sentence = ""; wordsVersion++; // wordsVersion: drop a sentence still being made
 }
 /** The sentence comes after a short pause. A long run of words is turned into a sentence straight away. */
@@ -341,6 +362,22 @@ function sentenceSoon() {
   const n = st.words.length;
   clearTimeout(sentenceTimer);
   sentenceTimer = n ? setTimeout(finishSentence, n >= MAX_WORDS ? 0 : n >= S.longWords ? S.longPauseMs : S.pauseMs) : null;
+  prepareSentence();
+}
+
+/** The AI needs 2-3 seconds. So it starts as soon as the hands are down, while Scribe still waits for a next sign.
+ *  If another word comes, this sentence is thrown away. */
+let prepared = null; // {key: the words, answer: promise, stop: AbortController}
+function prepareSentence() {
+  if (paused || st.sentence || !st.words.length || seg.signing || reading || S.sentenceMode !== "ai") return;
+  askSentence(signs.length ? rowOf(true) : st.words);
+}
+function askSentence(words) {
+  const key = words.join(" ");
+  if (prepared?.key === key) return prepared.answer;
+  prepared?.stop.abort();
+  const stop = new AbortController();
+  return (prepared = { key, stop, answer: makeSentence([...words], S.sentenceMode, aiHelper, stop.signal) }).answer;
 }
 
 // If Meet doesn't let this box use Chrome's built-in AI, the background opens a hidden Scribe page that can.
@@ -359,8 +396,9 @@ async function finishSentence(handsUp = false) {
   const version = wordsVersion, words = [...st.words];
   if (makingFor === version) return; // already being made for exactly these words
   makingFor = version;
-  const { text, by, ms, ai } = await makeSentence(words, S.sentenceMode, aiHelper);
+  const { text, by, ms, ai } = await askSentence(words);
   if (paused) { makingFor = -1; return; }
+  if (!text) { makingFor = -1; return; } // stopped
   if (version !== wordsVersion || st.sentence) return; // more words came meanwhile: a newer sentence will be made
   makingFor = -1;
   st.sentence = text; st.sentenceBy = `${by}, ${Math.round(ms)} ms`;

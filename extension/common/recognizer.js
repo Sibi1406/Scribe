@@ -68,6 +68,19 @@ export class StillTracker {
   }
 }
 
+/** The model's numbers for several windows, one window after the other. In TF.js wasm that is about 3 times faster than
+ *  all windows in one go (10 ms against 37 ms each), with the same answers. x = all windows behind each other. */
+export async function predictEach(tf, model, x, count, pictures) {
+  const step = x.length / count;
+  let all = null;
+  for (let k = 0; k < count; k++) {
+    const t = tf.tensor(x.subarray(k * step, (k + 1) * step), [1, pictures, N_FEATURES]), y = model.predict(t), out = await y.data();
+    tf.dispose([t, y]);
+    (all ??= new Float32Array(count * out.length)).set(out, k * out.length);
+  }
+  return all;
+}
+
 /** Classify one cut-out sign. Long pieces: also try start / middle / end parts and keep the surest.
  *  mine = "My signs" list (see my_signs.js) or null for all signs.
  *  Returns {best, conf, probs, frames (the part that was read), part, top3: [[index, p], ...], base: {best, conf}, others}.
@@ -83,9 +96,7 @@ export async function classify89(tf, model, frames, { windows = true, mine = nul
   const feats = parts.map((fr) => features89(dominantFlip(fr)));
   const flat = new Float32Array(parts.length * SEQ_LEN * N_FEATURES);
   feats.forEach((a, j) => flat.set(a, j * SEQ_LEN * N_FEATURES));
-  const x = tf.tensor(flat, [parts.length, SEQ_LEN, N_FEATURES]);
-  const y = model.predict(x), all = await y.data();
-  tf.dispose([x, y]);
+  const all = await predictEach(tf, model, flat, parts.length, SEQ_LEN);
   const C = all.length / parts.length, probsOf = (j) => all.slice(j * C, j * C + C);
   let pick = 0, bestConf = -1;
   for (let j = 0; j < parts.length; j++) {

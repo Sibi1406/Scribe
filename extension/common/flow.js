@@ -103,6 +103,9 @@ export class FlowReader {
     return this.picker.push(windows, t);
   }
 
+  /** The words that lead at this moment. They can still change, until push() gives them back as sure. */
+  soon() { return this.picker._row(); }
+
   /** The movement is over: the last words, and the surest window of all (also when it was not sure enough to be a word). */
   finish() { return { words: this.picker.finish(), guess: this.guess }; }
 

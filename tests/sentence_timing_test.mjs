@@ -73,6 +73,26 @@ await f.evaluate(() => { __scribeEngine.S.longPauseMs = 800; }); r = await sign(
 const next = await pop.evaluate(() => [...shown]); check("a new sentence is not cleared by the old one's timer", next.at(-1) === r.sentence, JSON.stringify(next));
 await f.evaluate(() => { __scribeEngine.S.longPauseMs = 1000; });
 
+// a word that is not fixed yet is already in the panel (grey), and goes away again when it changes
+const early = await f.evaluate(async () => {
+  const e = __scribeEngine, l = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json(), n = (w) => +Object.keys(l).find((k) => l[k] === w), box = document.getElementById("words"), t = performance.now();
+  const looks = (w, sure) => e.flow.onSoon([{ word: n(w), sure, options: [[n(w), sure]] }]), see = () => [box.textContent, box.querySelector("i")?.textContent ?? ""];
+  e.newSentence(); looks("please", 0.3); const unsure = see(); looks("please", 0.8); const one = see();
+  e.gotSign({ word: "please", conf: 0.8, top3: [[n("please"), 0.8]], options: [[n("please"), 0.8]], frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t }); const fixed = see();
+  looks("help", 0.7); const two = see(); e.flow.onSoon([]); const back = see(), words = e.st.words.join(" "); e.newSentence();
+  return { unsure, one, fixed, two, back, words };
+});
+check("words show early in grey, and only sure ones", early.unsure[1] === "" && early.one[1] === "please" && early.fixed.join() === "please …," && early.two.join() === "please help …,help" && early.back[0] === "please …" && early.words === "please", JSON.stringify(early));
+
+// the AI works while Scribe waits for a next sign, so its time isn't added to the pause (a pretend AI that needs 0.8 s)
+await f.evaluate(() => { window.asked = []; window.LanguageModel = { availability: async () => "available", create: async () => ({ clone: async () => ({ destroy() {}, prompt: (text, { signal } = {}) => new Promise((ok, no) => {
+  asked.push(text); setTimeout(() => ok("AI: " + text), 800); signal?.addEventListener("abort", () => no(new DOMException("stopped", "AbortError"))); }) }) }) }; __scribeEngine.S.sentenceMode = "ai"; });
+r = await sign([[["please", 0.9]], [["help", 0.8]], [["me", 0.9]]]);
+check("the AI sentence comes with the pause, not after it", r.sentence === "AI: please help me" && r.after < 1500, `${r.after} ms: ${r.sentence}`);
+r = await sign([[["hello", 0.9]], [["friend", 0.9]]]);
+check("the next sentence is a new one", r.sentence === "AI: hello friend", r.sentence);
+await f.evaluate(() => { __scribeEngine.S.sentenceMode = "rules"; });
+
 // the hands stay up and keep moving, but no new word comes: the sentence still comes
 r = await f.evaluate(async () => {
   const e = __scribeEngine; e.newSentence();

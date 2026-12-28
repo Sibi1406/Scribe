@@ -80,8 +80,9 @@ async function aiCreate(onProgress) {
 
 /** Best sentence for these glosses. mode = "ai" | "rules".
  *  helper(glosses) = optional backup that asks the AI somewhere else (used when this page can't use it).
+ *  signal = an AbortSignal: stops the AI when the sentence isn't needed any more (then the text is "").
  *  Returns {text, by, ms, ai} (ai = why the AI was or wasn't used, for the log). */
-export async function makeSentence(glosses, mode = "ai", helper = null) {
+export async function makeSentence(glosses, mode = "ai", helper = null, signal = undefined) {
   const t0 = performance.now();
   let ai = "off";
   if (mode === "ai" && glosses.length < 2) ai = "not needed for one word"; // the AI made up a sentence around it ("meet" -> "Let's meet.")
@@ -91,11 +92,11 @@ export async function makeSentence(glosses, mode = "ai", helper = null) {
       if (!session && ai === "available") await aiStart();
       if (session) {
         const s = await session.clone(); // fresh copy with the examples, so sentences don't leak into each other
-        let text = (await s.prompt(glossToWords(glosses).join(" "))).trim().split("\n")[0].replace(/^["']|["']$/g, "");
+        let text = (await s.prompt(glossToWords(glosses).join(" "), { signal })).trim().split("\n")[0].replace(/^["']|["']$/g, "");
         s.destroy?.();
         if (text && text.split(/\s+/).length <= 25) return { text, by: "on-device AI", ms: performance.now() - t0, ai };
       }
-    } catch (e) { ai = "error: " + (e?.message || e); console.warn("[Scribe] AI sentence failed", e); }
+    } catch (e) { if (signal?.aborted) return { text: "", by: "stopped", ms: performance.now() - t0, ai: "stopped" }; ai = "error: " + (e?.message || e); console.warn("[Scribe] AI sentence failed", e); }
     if (helper) {
       try {
         const r = await helper(glosses);
