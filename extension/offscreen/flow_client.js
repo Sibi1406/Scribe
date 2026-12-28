@@ -7,10 +7,11 @@ const MIN_GAP_MS = 70; // the model learned at 7.5 and 10 pictures a second: pic
 const pack = (frame) => new Float32Array(frame.flatMap((p) => [p[0], p[1]]));
 
 export class FlowClient {
-  /** onWord(word) = a word is sure; onEnd({guess, words, pieces}) = the movement is over (guess = the surest window, or null; words = how many were sure).
+  /** onWord(word) = a word is sure; onSoon(words) = what it looks like right now;
+   *  onEnd({guess, words, pieces}) = the movement is over (guess = the surest window, or null; words = how many were sure).
    *  Both also give startT / endT (when that sign was made). onProblem(message) = the worker stopped. */
-  constructor({ onWord, onEnd, onProblem }) {
-    Object.assign(this, { onWord, onEnd, onProblem });
+  constructor({ onWord, onSoon, onEnd, onProblem }) {
+    Object.assign(this, { onWord, onSoon, onEnd, onProblem });
     this.ready = false; this.info = null; this.worker = null;
     this.id = 0; this.moves = new Map(); // movements the worker is still reading: id -> {times, words}
   }
@@ -62,6 +63,7 @@ export class FlowClient {
     if (!move) return; // dropped
     const timed = (w) => w && { ...w, frames: w.to - w.from, startT: move.times[w.from], endT: move.times[w.to - 1] };
     if (m.type === "word") { move.words++; this.onWord(timed(m.word)); }
+    if (m.type === "soon" && m.id === this.id) this.onSoon(m.words);
     if (m.type === "end") { this.moves.delete(m.id); this.onEnd({ guess: timed(m.guess), words: move.words, pieces: move.pieces, skipped: m.skipped }); }
   }
   _stop(message) {

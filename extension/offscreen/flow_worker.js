@@ -1,23 +1,19 @@
 // Runs the flowing model in its own thread, so the camera pictures and MediaPipe are not slowed down.
 // Messages in:  {type: "load"} | {type: "start", id, settings} | {type: "frame", id, points, up, t} | {type: "end", id}
-// Messages out: {type: "ready", info} | {type: "word", id, word} | {type: "end", id, guess, skipped} | {type: "error", message}
+// Messages out: {type: "ready", info} | {type: "word", id, word} | {type: "soon", id, words} (what it looks like now, not fixed yet) | {type: "end", id, guess, skipped} | {type: "error", message}
 importScripts("../lib/tfjs/tf.es2017.min.js", "../lib/tfjs/tf-backend-wasm.es2017.min.js");
 const base = new URL("..", self.location.href).href;
 const MAX_BEHIND = 3; // more pictures waiting than this: some are kept but not scored, so words don't come later and later
 let reader, info, queue = Promise.resolve(), waiting = 0, skipped = 0;
 
 async function load() {
-  const [flow, prep] = await Promise.all([import(base + "common/flow.js"), import(base + "common/preprocess.js")]);
+  const [flow, rec, prep] = await Promise.all([import(base + "common/flow.js"), import(base + "common/recognizer.js"), import(base + "common/preprocess.js")]);
   info = await (await fetch(base + "model_flow/model_info.json")).json();
   tf.env().set("WASM_HAS_MULTITHREAD_SUPPORT", false);
   tf.wasm.setWasmPaths(base + "lib/tfjs/");
   await tf.setBackend("wasm"); await tf.ready();
   const model = await tf.loadGraphModel(base + "model_flow/model.json");
-  const predict = async (x, count) => {
-    const t = tf.tensor(x, [count, info.pictures, prep.N_FEATURES]), y = model.predict(t), out = await y.data();
-    tf.dispose([t, y]);
-    return out;
-  };
+  const predict = (x, count) => rec.predictEach(tf, model, x, count, info.pictures);
   await predict(new Float32Array(info.pictures * prep.N_FEATURES), 1); // the first run is slow
   reader = new flow.FlowReader(predict, info);
   postMessage({ type: "ready", info });
@@ -27,14 +23,18 @@ async function load() {
 const unpack = (a) => Array.from({ length: a.length / 2 }, (_, i) => [a[2 * i], a[2 * i + 1]]);
 const plain = (w) => w && { word: w.word, sure: w.sure, top3: w.top3, options: w.options, from: w.from, to: w.to };
 
+const breathe = () => new Promise((ok) => setTimeout(ok));
+
 async function handle(m) {
   if (m.type === "load") return load();
   if (!reader) return;
   if (m.type === "start") { reader.start(m.settings); skipped = 0; }
   if (m.type === "frame") {
+    await breathe(); // let the pictures that came meanwhile in, so `waiting` is right
     const skip = --waiting >= MAX_BEHIND;
     if (skip) skipped++;
     for (const w of await reader.push(unpack(m.points), m.up, m.t, skip)) postMessage({ type: "word", id: m.id, word: plain(w) });
+    if (!skip) postMessage({ type: "soon", id: m.id, words: reader.soon().map(plain) });
   }
   if (m.type === "end") {
     const { words, guess } = reader.finish();
