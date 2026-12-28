@@ -1,14 +1,16 @@
-// Which signs Scribe looks for: the built-in Meeting list, your own list, or every sign it knows.
-// Saved in chrome.storage.local ("mySigns"): {use: "meeting" | "list" | "all", list}. Never uploaded.
+// Which signs Scribe looks for: every sign it knows (the default), the built-in Meeting list, or your own list.
+// Saved in chrome.storage.local ("mySigns"): {use: "all" | "meeting" | "list", list, since}. Never uploaded.
 import { DEFAULT_LIST, MAX_SIGNS, MEETING, READY_LISTS, buildMine } from "../common/my_signs.js";
 import { wordText } from "../common/sentence.js";
 
 const $ = (id) => document.getElementById(id);
 
+const SINCE = "0.9"; // from this version on, "All signs" is the default: an older choice of "Meeting" (the old default) is changed once
+
 export class MySigns {
   /** isTesting() = true while a week 7 test is running (the list can't be opened then) */
   constructor(isTesting) {
-    this.data = { use: "meeting", list: [...DEFAULT_LIST] };
+    this.data = { use: "all", list: [...DEFAULT_LIST], since: SINCE };
     this.nameToId = {}; this.names = []; this.mine = null;
     $("mOpen").onclick = () => { if (!isTesting()) { this.use("list"); document.body.classList.add("mysigns"); this.render(); } };
     $("mClose").onclick = () => document.body.classList.remove("mysigns");
@@ -23,8 +25,9 @@ export class MySigns {
     $("mReady").replaceChildren(new Option("Use a ready-made list…", ""), ...Object.keys(READY_LISTS)
       .filter((k) => READY_LISTS[k].filter((s) => s in this.nameToId).length >= 2).map((k) => new Option(k, k)));
     const { mySigns } = await chrome.storage.local.get("mySigns");
-    if (mySigns) this.data = { use: mySigns.use ?? (mySigns.on ? "list" : "meeting"), list: mySigns.list ?? this.data.list };
-    if (mySigns && !mySigns.use) this.save(); // saved by an older version (v0.7.0 also kept examples of your own signing: this deletes them)
+    const use = mySigns?.use ?? (mySigns?.on ? "list" : "all"), old = mySigns && mySigns.since !== SINCE;
+    if (mySigns) this.data = { use: old && use === "meeting" ? "all" : use, list: mySigns.list ?? this.data.list, since: SINCE };
+    if (old) this.save(); // saved by an older version (v0.7.0 also kept examples of your own signing: this deletes them)
     else this.refresh();
   }
   refresh() {
@@ -59,8 +62,8 @@ export class MySigns {
 
   render() {
     for (const b of document.querySelectorAll(".which button")) b.setAttribute("aria-checked", b.dataset.use === this.data.use);
-    $("whichNote").textContent = { meeting: `${this.mine?.names.length ?? 0} words for calls, like nice, meet, you, help`, list: `Only your ${this.mine?.names.length ?? 0} signs`,
-      all: `All ${this.names.length} signs. More mistakes.` }[this.data.use];
+    $("whichNote").textContent = { meeting: `Only ${this.mine?.names.length ?? 0} words for calls. Fewer mistakes.`, list: `Only your ${this.mine?.names.length ?? 0} signs`,
+      all: `All ${this.names.length} signs Scribe knows` }[this.data.use];
     $("mList").replaceChildren(...this.data.list.map((s) => {
       const b = Object.assign(document.createElement("button"), { className: "sign", textContent: wordText(s), title: `Remove ${wordText(s)} from the list` });
       b.onclick = () => this.remove(s);

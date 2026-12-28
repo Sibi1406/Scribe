@@ -24,7 +24,7 @@ await f.evaluate(() => { __scribeEngine.stopCamera(); __scribeEngine.mySigns.use
 /** Plays 1.2 s with the hands down (Scribe measures the camera speed there), one stream at real speed, then 0.8 s hands down. Returns the words and when each one came. */
 const play = (s, { every = 100, stopAt = null, then = null } = {}) => f.evaluate(async ({ frames, t, every, stopAt, then }) => {
   const e = __scribeEngine, start = performance.now(), came = [];
-  e.st.words = []; e.st.sentence = "";
+  e.newSentence();
   const body = frames[0].map((p, i) => (i >= 61 && i <= 67 ? p : [NaN, NaN])); // shoulders only: the hands are down
   const lead = t ? 0 : Math.round(1200 / every), rows = [...Array(lead).fill(body), ...frames, ...Array(Math.round(800 / every)).fill(body)];
   let n = 0, busy = 0;
@@ -38,14 +38,14 @@ const play = (s, { every = 100, stopAt = null, then = null } = {}) => f.evaluate
   }
   await new Promise((ok) => setTimeout(ok, 500));
   while (n < e.st.words.length) came.push({ word: e.st.words[n++], atPicture: rows.length - lead });
-  return { came, pictures: frames.length, busy, state: e.st.state, last: e.st.lastWord };
+  return { came, words: [...e.st.words], pictures: frames.length, busy, state: e.st.state, last: e.st.lastWord };
 }, { frames: s.frames, t: s.t, every, stopAt, then });
 const edits = (a, b) => { const d = a.map((_, i) => [i + 1]); d.unshift([...Array(b.length + 1).keys()]); d.forEach((r, i) => { r[0] = i; });
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] !== b[j - 1])); return d[a.length][b.length]; };
 
 let wrong = 0, total = 0, early = 0, shown = 0, busy = 0;
 for (const s of take("sentences", Number(many))) {
-  const r = await play(s), got = r.came.map((c) => c.word);
+  const r = await play(s), got = r.words; // the final row: a neighbour can correct an earlier word
   wrong += edits(s.words, got); total += s.words.length; shown += got.length; early += r.came.filter((c) => c.atPicture < r.pictures).length; busy = Math.max(busy, r.busy);
   console.log("  ", s.words.join(" "), "->", got.join(" ") || "-");
 }

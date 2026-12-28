@@ -6,7 +6,8 @@
 import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bundle.mjs";
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
-import { raised89, StillTracker, classify89 } from "../common/recognizer.js";
+import { raised89, StillTracker, classify89, oneHandTwice } from "../common/recognizer.js";
+import { Language, bestRow, meOrMy } from "../common/language.js";
 import { makeSentence, aiStatus, aiStart, glossToWords, wordText } from "../common/sentence.js";
 import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
@@ -20,13 +21,16 @@ const store = {
 };
 
 const S = {               // settings (from the popup, chrome.storage)
-  threshold: 0.5, gapMs: 500, line: 0.9, sentenceMode: "ai", sentencePauseMs: 2000,
+  threshold: 0.5, gapMs: 500, line: 0.9, sentenceMode: "ai",
   voiceOn: false, camera: "640x480", delegate: "CPU",
+  // the hands are down: how long until the words become a sentence (many words = the sentence is probably complete)
+  pauseMs: 2500, longPauseMs: 1000, longWords: 3,
+  idleMs: 4000,          // the hands are still up, but no new word for this long: make the sentence too
   flowing: true,         // read words one after another without a pause (needs the flowing model)
 };
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
 const log = (...a) => console.log("[Scribe engine]", ...a);
-let landmarker, model, labels, seg, track, running = true;
+let landmarker, model, labels, language, seg, track, running = true;
 let lastWordT = 0, sentenceTimer = null, paused = false;
 const fpsTimes = [], mpTimes = [];
 
@@ -60,6 +64,7 @@ async function start() {
   labels = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json();
   const w = model.predict(tf.zeros([1, SEQ_LEN, N_FEATURES])); await w.data(); w.dispose();
   const names = Object.keys(labels).sort((a, b) => a - b).map((k) => labels[k]);
+  language = new Language(names);
   await mySigns.init(names);
   try { log(await flow.load(labels) ? "flowing signing ready" : "no flowing model: one sign at a time"); } catch (e) { log("flowing signing is off:", e?.message); }
 
@@ -133,12 +138,12 @@ $("pauseBtn").onclick = () => {
   paused = !paused;
   $("pauseBtn").textContent = paused ? "Resume" : "Pause";
   $("pauseBtn").classList.toggle("paused", paused);
-  if (paused) { flow.drop(); clearTimeout(sentenceTimer); sentenceTimer = null; setCaption(""); }
-  else if (st.words.length && !st.sentence) sentenceTimer = setTimeout(finishSentence, S.sentencePauseMs); // finish the words from before the pause
+  if (paused) { dropMovements(); clearTimeout(sentenceTimer); sentenceTimer = null; setCaption(""); }
+  else if (st.words.length && !st.sentence) sentenceSoon(); // finish the words from before the pause
   ui();
 };
 $("clearBtn").onclick = () => {
-  flow.drop(); clearTimeout(sentenceTimer); sentenceTimer = null; st.words = []; st.sentence = ""; wordsVersion++; setCaption(""); // wordsVersion: drop a sentence still being made
+  dropMovements(); newSentence(); setCaption(""); // wordsVersion: drop a sentence still being made
   $("words").textContent = "Raise your hands above the green line and sign"; $("sentence").textContent = ""; publish(true);
 };
 let lastDraw = 0;
@@ -155,7 +160,7 @@ function drawPreview(src, res, lineY, now) {
 }
 
 function onFrame(res, now, src) {
-  const f = select([resultToFrame(res)])[0]; // the 89 points Scribe uses
+  const f = oneHandTwice(select([resultToFrame(res)])[0], src.width / src.height); // the 89 points Scribe uses
   const { hand, raised, lineY } = raised89(f, S.line);
   drawPreview(src, res, lineY, now);
   if (paused) return;
@@ -180,7 +185,9 @@ function processFrame(f, now, { hand, raised, body }) {
   if (st.state === "signing" && was !== "signing" && sentenceTimer) { clearTimeout(sentenceTimer); sentenceTimer = null; }
   // hands came down again but nothing new was added (an unsure guess): still finish the sentence after the pause
   if (was === "signing" && st.state !== "signing" && st.words.length && !st.sentence && !sentenceTimer)
-    sentenceTimer = setTimeout(finishSentence, S.sentencePauseMs);
+    sentenceSoon();
+  // the hands are still up, but nothing new was understood for a while
+  if (seg.signing && st.words.length && !st.sentence && now - lastWordT > S.idleMs) { lastWordT = now; finishSentence(true); }
   if (done && !flowing) classify(done);
 }
 
@@ -193,12 +200,16 @@ let single, pieces = []; // the same movement, also cut into single signs: read 
 const flow = new FlowClient({
   onWord: (w) => heard(w, true),
   onEnd: async ({ guess, words, pieces }) => {
-    if (words || paused) return;
-    for (const p of pieces) await classify({ ...p, reason: p.reason + ", one sign" });
-    if (!pieces.length && guess) heard(guess, false); // nothing was sure enough: show the best guess as "?"
+    try {
+      if (words || paused) return;
+      for (const p of pieces) await classify({ ...p, reason: p.reason + ", one sign" });
+      if (!pieces.length && guess) heard(guess, false); // nothing was sure enough: show the best guess as "?"
+    } finally { reading = Math.max(0, reading - 1); }
   },
-  onProblem: (message) => { log("flowing signing stopped:", message); seg.reset(); },
+  onProblem: (message) => { log("flowing signing stopped:", message); reading = 0; seg.reset(); },
 });
+let reading = 0; // movements that are over, but whose last words are still being worked out
+function dropMovements() { flow.drop(); reading = 0; }
 
 // The hand, mouth and shoulder points of the last 40 movements (no pictures). They stay in this tab's memory and
 // leave it only when you click "Save log", so wrong words can be studied afterwards.
@@ -221,20 +232,20 @@ function followMovement(f, raised, now, wasSigning, isStill) {
     movement = { at: new Date().toISOString(), t: [], up: [], points: [] };
     first.forEach((p, i) => oneMore(p, raised89(p, S.line).raised, times[i] ?? now));
   } else if (wasSigning) oneMore(f, raised, now);
-  if (wasSigning && !seg.signing) { flow.end(pieces); lastMovements.push(movement); if (lastMovements.length > 40) lastMovements.shift(); }
+  if (wasSigning && !seg.signing) { reading++; flow.end(pieces); lastMovements.push(movement); if (lastMovements.length > 40) lastMovements.shift(); }
 }
 
 function heard(w, used) {
   if (paused) return;
   const top3 = w.top3.map(([i, v]) => [i, v]);
-  gotSign({ word: labels[w.word], conf: w.sure, used, top3, frames: w.frames, reason: "flowing", part: "window", startT: w.startT, endT: w.endT, lastMoveT: w.endT });
+  gotSign({ word: labels[w.word], conf: w.sure, used, top3, options: w.options, frames: w.frames, reason: "flowing", part: "window", startT: w.startT, endT: w.endT, lastMoveT: w.endT });
 }
 
 // ------------------------------------------------------------------ model
 const engineLog = [];
 // week 7 test mode (Test button in the panel)
 const tester = new Tester({
-  clearWords: () => { clearTimeout(sentenceTimer); sentenceTimer = null; st.words = []; st.sentence = ""; wordsVersion++; publish(true); },
+  clearWords: () => { newSentence(); publish(true); },
   setCaption,
   info: () => ({ fps: fpsTimes.length, mpMs: Math.round(median(mpTimes)), threshold: S.threshold, voiceOn: S.voiceOn, sentenceMode: S.sentenceMode,
     delegate: S.delegate, camera: S.camera, version: chrome.runtime.getManifest().version,
@@ -259,12 +270,12 @@ async function classify(segment) {
   st.modelMs = Math.round(performance.now() - t0);
   const base = { word: labels[r.base.best], conf: +r.base.conf.toFixed(3) }; // the model without a list, for comparison
   const others = Object.fromEntries(Object.entries(r.others).map(([k, v]) => [k, { word: labels[v.best], conf: +v.conf.toFixed(3) }]));
-  gotSign({ word: labels[r.best], conf: r.conf, used: r.conf >= S.threshold, top3: r.top3, base, others, frames: segment.frames.length, handFrames: segment.handFrames,
+  gotSign({ word: labels[r.best], conf: r.conf, used: r.conf >= S.threshold, top3: r.top3, options: r.options, base, others, frames: segment.frames.length, handFrames: segment.handFrames,
     reason: segment.reason, part: segment.part, startT: segment.startT, endT: segment.endT, lastMoveT: segment.lastMoveT });
 }
 
 /** One sign was recognised (from a cut-out sign or from flowing signing). used = sure enough to be a word. */
-function gotSign({ word, conf, used, top3: best3, base, others, frames, handFrames, reason, part, startT, endT, lastMoveT }) {
+function gotSign({ word, conf, used, top3: best3, options, base, others, frames, handFrames, reason, part, startT, endT, lastMoveT }) {
   showThinking(best3, used);
   log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${frames} frames, ${reason})`);
   // keep the last 100 guesses (with top 3) so the popup can download them as a log
@@ -277,28 +288,59 @@ function gotSign({ word, conf, used, top3: best3, base, others, frames, handFram
   tester.onGuess({ word, conf, used, top3, base, others, reason, frames, part, signMs: Math.round(endT - startT),
     delayMs: Math.round(doneT - (lastMoveT ?? endT)), modelMs: st.modelMs, startT, doneT });
   if (tester.blocksWords) { st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`; publish(true); return; } // sign / idle test: no captions
-  if (!used) { unsureAt = performance.now(); st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; publish(true); return; }
-  if (st.sentence) { st.words = []; st.sentence = ""; }          // a new sentence starts
-  if (st.words[st.words.length - 1] !== word) { st.words.push(word); wordsVersion++; tester.onWord(word, performance.now()); } // ignore an accidental repeat
-  st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`;
+  if (st.sentence) newSentence(); // the last sentence is done: a new one starts
+  signs.push({ options: options.map(([i, v]) => [labels[i], v]), sure: used });
+  const before = st.words.join(" ");
+  readRow();
+  if (st.words.join(" ") === before) { // nothing new: an unsure sign, or the same word again
+    if (!used) { unsureAt = performance.now(); st.lastWord = `? (${word} ${(conf * 100).toFixed(0)}%)`; }
+    publish(true); return;
+  }
+  wordsVersion++;
+  const now = st.words[st.words.length - 1];
+  if (now) tester.onWord(now, performance.now());
+  st.lastWord = `${now ?? word} (${(conf * 100).toFixed(0)}%)`;
+  engineLog[engineLog.length - 1].words = st.words.join(" "); // all words so far, after the neighbour check
   lastWordT = performance.now();
-  setCaption(glossToWords(st.words).join(" ").toUpperCase() + " …");
+  setCaption(st.words.length ? glossToWords(st.words).join(" ").toUpperCase() + " …" : "");
   publish(true);
   clearTimeout(sentenceTimer);
   sentenceTimer = null;
   if (flowing && seg.signing && st.words.length < MAX_WORDS) return; // still signing: processFrame starts the pause when the hands stop
-  // pause after the last word = sentence done; a long run of words is turned into a sentence straight away
-  sentenceTimer = setTimeout(finishSentence, st.words.length >= MAX_WORDS ? 0 : S.sentencePauseMs);
+  sentenceSoon();
+}
+
+// ------------------------------------------------------------------ words of the current sentence
+let signs = []; // every sign of this sentence with its best guesses: [{options: [[word, score], ...], sure}, ...]
+/** Reads all signs of the sentence again: a new word can correct the ones before it ("college meet" -> "nice meet"). */
+function readRow(ended = false) {
+  const row = bestRow(language, signs, { ended }).filter(Boolean);
+  st.words = meOrMy(row, ended).filter((w, i, a) => w !== a[i - 1]);
+}
+function newSentence() {
+  clearTimeout(sentenceTimer); sentenceTimer = null;
+  signs = []; st.words = []; st.sentence = ""; wordsVersion++; // wordsVersion: drop a sentence still being made
+}
+/** The sentence comes after a short pause. A long run of words is turned into a sentence straight away. */
+function sentenceSoon() {
+  const n = st.words.length;
+  clearTimeout(sentenceTimer);
+  sentenceTimer = n ? setTimeout(finishSentence, n >= MAX_WORDS ? 0 : n >= S.longWords ? S.longPauseMs : S.pauseMs) : null;
 }
 
 // If Meet doesn't let this box use Chrome's built-in AI, the background opens a hidden Scribe page that can.
 const aiHelper = (glosses) => chrome.runtime.sendMessage({ to: "bg", type: "aiSentence", glosses });
 
 let wordsVersion = 0, makingFor = -1; // which word list a sentence is being made for
-async function finishSentence() {
+async function finishSentence(handsUp = false) {
   sentenceTimer = null;
   if (!st.words.length || st.sentence || paused) return;
-  if (seg.signing && st.words.length < MAX_WORDS) return;
+  if (seg.signing && st.words.length < MAX_WORDS && handsUp !== true) return;
+  if (reading && !seg.signing) { sentenceTimer = setTimeout(finishSentence, 200); return; } // the last word is still being worked out
+  const before = st.words.join(" ");
+  if (signs.length) readRow(true); // now the last word is known to be the last
+  if (!st.words.length) return;
+  if (st.words.join(" ") !== before) wordsVersion++;
   const version = wordsVersion, words = [...st.words];
   if (makingFor === version) return; // already being made for exactly these words
   makingFor = version;
@@ -372,7 +414,7 @@ start().then(() => { warmAi(); if (S.voiceOn) ttsLoading ??= loadTts().catch((e)
 
 // for automated tests only
 globalThis.__scribeEngine = {
-  st, finishSentence, S, tester, mySigns, flow,
+  st, finishSentence, newSentence, gotSign, S, tester, mySigns, flow,
   classifyFrames: (frames) => { const t = performance.now(); return classify({ frames: frames[0]?.length === 543 ? select(frames) : frames, reason: "test", startT: t - 900, endT: t, lastMoveT: t - 400 }); },
   stopCamera: () => { running = false; fpsTimes.length = 0; }, // then only fed pictures count
   feed: (f89, t) => {

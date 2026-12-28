@@ -48,6 +48,7 @@ const EXAMPLES = [
   ["you agree my idea", "Do you agree with my idea?"],
   ["where dog", "Where is the dog?"],
   ["dad sleep bed", "Dad is sleeping in bed."],
+  ["please help me", "Please help me."],
 ];
 
 let session = null;

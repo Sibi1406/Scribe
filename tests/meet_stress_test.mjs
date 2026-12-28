@@ -47,7 +47,10 @@ const fr = (sh) => { const frames = []; for (let t = 0; t < 20; t++) { const f =
   for (let i = 0; i < 468; i++) f[i] = [0.5 + 0.05 * Math.cos(i), 0.3 + 0.05 * Math.sin(i), 0];
   f[489] = [0.5, 0.3, 0]; f[500] = [0.6, 0.5, 0]; f[501] = [0.4, 0.5, 0]; f[502] = [0.65, 0.7, 0]; f[503] = [0.35, 0.7, 0]; f[504] = [0.6, 0.6, 0]; f[505] = [0.4, 0.6, 0];
   for (let i = 0; i < 21; i++) f[522 + i] = [0.3 + 0.01 * i + 0.01 * t + sh, 0.4 - 0.005 * i - sh, 0]; frames.push(f); } return frames; };
-await f.evaluate(() => { __scribeEngine.st.words = ["hello", "mom", "dad", "fish", "moon"]; });
+await f.evaluate(async () => { // five signs, then one more from the pretend hands
+  const e = __scribeEngine, l = await (await fetch(chrome.runtime.getURL("model/labels.json"))).json(), num = (w) => +Object.keys(l).find((k) => l[k] === w); e.newSentence();
+  for (const w of ["hello", "mom", "dad", "fish", "moon"]) { const o = [[num(w), 0.9]], t = performance.now(); e.gotSign({ word: w, conf: 0.9, used: true, top3: o, options: o, frames: 8, reason: "test", startT: t - 900, endT: t, lastMoveT: t }); }
+});
 await f.evaluate(`__scribeEngine.classifyFrames(${JSON.stringify(fr(0))})`);
 await meet.waitForTimeout(600);
 const sw6 = await f.evaluate(() => ({ words: __scribeEngine.st.words.length, sentence: __scribeEngine.st.sentence }));

@@ -12,7 +12,7 @@ export const SECONDS = [0.4, 0.6, 0.8, 1.1, 1.4, 2.0];
 const PER_SECOND = 10; // window lengths are counted in tenths of a second, so the settings mean the same at every camera speed
 
 export class WordPicker {
-  constructor({ least = 0.4, cost = 1, wait = 400 } = {}) { Object.assign(this, { least, cost, wait }); this.reset(); }
+  constructor({ least = 0.15, cost = 1, wait = 400 } = {}) { Object.assign(this, { least, cost, wait }); this.reset(); }
 
   reset() {
     this.n = 0;         // pictures so far
@@ -103,10 +103,9 @@ export class FlowReader {
   /** The movement is over: the last words, and the surest window of all (also when it was not sure enough to be a word). */
   finish() { return { words: this.picker.finish(), guess: this.guess }; }
 
+  /** options = the 12 best signs, for the neighbour check (see bestRow() in language.js) */
   _best(p) {
-    const ids = this.only ?? p.keys(), top = []; // the 3 best signs
-    for (const i of ids) { if (top.length < 3 || p[i] > top[2][1]) { top.push([i, p[i]]); top.sort((a, b) => b[1] - a[1]); top.length = Math.min(3, top.length); } }
-    if (this.only) for (const w of top) w[1] = windowSure(w[1]); // the order stays the same
-    return { word: top[0][0], sure: top[0][1], top3: top };
+    const options = [...(this.only ?? p.keys())].map((i) => [i, this.only ? windowSure(p[i]) : p[i]]).sort((a, b) => b[1] - a[1]).slice(0, 12), top = options.slice(0, 3).map((w) => [...w]);
+    return { word: top[0][0], sure: top[0][1], top3: top, options };
   }
 }

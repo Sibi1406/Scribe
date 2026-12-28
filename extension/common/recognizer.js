@@ -15,6 +15,19 @@ export function raised89(f, line = 0.9) {
   return { hand: hands.length > 0, raised: hands.some((h) => h[1] < lineY), lineY };
 }
 
+/** MediaPipe sometimes sees one hand twice and puts both hands on the same spot. Keeps the one that is nearer to its own
+ *  wrist of the body. f = the 89 points of one picture (x, y in 0..1); ratio = width / height of the picture. */
+export function oneHandTwice(f, ratio = 4 / 3) {
+  const far = (a, b) => Math.hypot((a[0] - b[0]) * ratio, a[1] - b[1]), size = (at) => far(f[at + 9], f[at]);
+  if (!ok(f[LH_WRIST]) || !ok(f[RH_WRIST])) return f;
+  let apart = 0;
+  for (let i = 0; i < 21; i++) apart += far(f[LH_WRIST + i], f[RH_WRIST + i]) / 21;
+  if (apart >= 0.35 * Math.max(size(LH_WRIST), size(RH_WRIST))) return f;
+  const l = ok(f[66]) ? far(f[LH_WRIST], f[66]) : Infinity, r = ok(f[67]) ? far(f[RH_WRIST], f[67]) : Infinity; // 66, 67 = left and right wrist of the body
+  const drop = r < l ? LH_WRIST : RH_WRIST;
+  return f.map((p, i) => (i >= drop && i < drop + 21 ? [NaN, NaN] : p));
+}
+
 /** Are the hands holding still? Wrist spread over the last windowMs, in shoulder widths. */
 export class StillTracker {
   constructor(windowMs = 450, limit = 0.12) { this.windowMs = windowMs; this.limit = limit; this.hist = []; }
@@ -64,6 +77,7 @@ export async function classify89(tf, model, frames, { windows = true, mine = nul
   const probs = probsOf(pick);
   const order = [...probs.keys()].sort((a, b) => probs[b] - probs[a]);
   const base = { best: order[0], conf: probs[order[0]] };
+  const best12 = (list) => list.slice(0, 12).map(([i, v]) => [i, v]); // for the neighbour check (language.js)
   // the part of the sign (whole / start / middle / end) where this list fits best
   const judgeAll = (list) => {
     let win = null, part = 0;
@@ -72,7 +86,7 @@ export async function classify89(tf, model, frames, { windows = true, mine = nul
   };
   const others = {};
   for (const [name, list] of Object.entries(also ?? {})) if (list) { const { win } = judgeAll(list); others[name] = { best: win.order[0][0], conf: win.sure }; }
-  if (!mine) return { ...base, probs, part: names[pick], top3: order.slice(0, 3).map((i) => [i, probs[i]]), base, others };
+  if (!mine) return { ...base, probs, part: names[pick], top3: order.slice(0, 3).map((i) => [i, probs[i]]), options: best12(order.map((i) => [i, probs[i]])), base, others };
   const { win, part: wj } = judgeAll(mine);
-  return { best: win.order[0][0], conf: win.sure, probs: probsOf(wj), part: names[wj], top3: win.order.slice(0, 3), base, others };
+  return { best: win.order[0][0], conf: win.sure, probs: probsOf(wj), part: names[wj], top3: win.order.slice(0, 3), options: best12(win.order), base, others };
 }
