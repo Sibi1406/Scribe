@@ -125,8 +125,10 @@ export function bestRow(language, signs, { weight = 0.5, doubt = 0.2, lone = 0.4
   if (row.filter(Boolean).length > 1) { // an unsure sign that only repeats a word of this sentence adds nothing ("please help please")
     const score = (i) => signs[i].options.find(([w]) => w === row[i])[1];
     const repeats = (w, i) => row.some((v, k) => v === w && k !== i && (score(k) > score(i) || (score(k) === score(i) && k < i)));
-    const partOf = (w) => w === "minemy" && row.some((v) => v === "please" || v === "sorry"); // these start with the same flat hand on the chest
-    return row.map((w, i) => (w && score(i) < lone && (repeats(w, i) || partOf(w)) ? null : w));
+    // PLEASE and SORRY use a hand on the chest too: an unsure MY right before or after them is a part of them
+    const beside = (i) => [row.slice(0, i).filter(Boolean).at(-1), row.slice(i + 1).find(Boolean)];
+    const partOf = (w, i) => w === "minemy" && beside(i).some((v) => v === "please" || v === "sorry");
+    return row.map((w, i) => (w && score(i) < lone && (repeats(w, i) || partOf(w, i)) ? null : w));
   }
   // no neighbours: only what the hands show counts, so rare signs have the same chance as common ones
   // the same sign tried again and again counts together: 3 tries of 20% are better than one
