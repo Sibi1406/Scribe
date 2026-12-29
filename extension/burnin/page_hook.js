@@ -204,6 +204,29 @@
       if (Math.abs(before.left - v.getBoundingClientRect().left) > 1) v.style.setProperty("translate", `${-moved}px 0`, "important"); // a flipped parent
     }
   }
+  // Zoom is different: it paints your video already mirrored into its own picture, so nothing on the page can turn it
+  // back. But Zoom has a "Mirror my video" setting (on by default), which it keeps in this tab's sessionStorage under
+  // "easy-<meeting number>". When Zoom reads its settings for the first time in this tab, Scribe answers "off".
+  // Zoom's own switch still works: a choice made there later is kept.
+  let zoomSetting = "";
+  function zoomMirrorOff() {
+    const get = Storage.prototype.getItem, EASY = "ZWFzeS"; // "easy-" in base64
+    const decode = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+    const encode = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    Storage.prototype.getItem = function (key) {
+      const value = get.call(this, key);
+      if (this !== window.sessionStorage || !String(key).startsWith(EASY) || (state.ready && !state.burnOn)) return value;
+      try {
+        const settings = value ? JSON.parse(decode(value)) : {}, mark = "scribe-mirror-" + key;
+        if (get.call(this, mark) && settings.isMirrorMyVideo !== undefined) return value; // Zoom's switch decides from now on
+        this.setItem(mark, "1");
+        zoomSetting = "off";
+        return encode(JSON.stringify({ ...settings, isMirrorMyVideo: false }));
+      } catch (e) { zoomSetting = "problem: " + e.message; return value; }
+    };
+  }
+  if (/(^|\.)zoom\.us$/.test(location.hostname)) zoomMirrorOff();
+
   // Your self-view = a mirrored <video> (or <canvas>, if Meet draws it itself). Meet never mirrors other people.
   let lastReport = 0;
   function fixSelfView() {
@@ -218,9 +241,16 @@
       if (turned.has(v)) turnBack(v); // the site stopped mirroring it by itself, or changed its style
       if (mirrored(v)) turn(v);
     }
-    if (performance.now() - lastReport > 5000) { lastReport = performance.now(); log("self-view", JSON.stringify({ turned: turned.size })); }
+    if (performance.now() - lastReport > 5000) { lastReport = performance.now(); reportSelfView(); }
   }
   setInterval(fixSelfView, 100);
+  // What Scribe did with your own view goes into the saved log, so a caption that still reads backwards can be explained.
+  function reportSelfView() {
+    const videos = [...document.querySelectorAll("video")].filter((v) => v.videoWidth).length;
+    const info = { site: location.hostname, turned: turned.size, videos, canvases: document.querySelectorAll("canvas").length, ...(zoomSetting && { zoomMirror: zoomSetting }) };
+    log("self-view", JSON.stringify(info));
+    window.postMessage({ source: "scribe-page", type: "selfView", info }, "*");
+  }
 
   // ---- voice ---------------------------------------------------------------
   // mic -> micGain --\

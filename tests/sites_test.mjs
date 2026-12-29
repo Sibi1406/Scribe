@@ -50,6 +50,14 @@ for (const [name, site] of Object.entries(SITES)) {
   const call = site.framed ? page.frames().find((f) => f.url().endsWith("/inner")) : page.mainFrame();
   const panels = () => page.frames().filter((f) => /offscreen\/engine\.html/.test(f.url()));
   check(name, "no panel before the call", panels().length === 0);
+  if (site.framed) { // Zoom paints your video mirrored by itself; its setting must start as "off", and a later choice in Zoom must stay
+    const mirror = await call.evaluate(() => {
+      const key = "ZWFzeS04NDUxMjM0NTY3OA", read = () => JSON.parse(atob(sessionStorage.getItem(key) || "e30")).isMirrorMyVideo; // "easy-84512345678"
+      const first = read(); sessionStorage.setItem(key, btoa(JSON.stringify({ isMirrorMyVideo: true })));
+      return [first, read(), sessionStorage.getItem("other")];
+    });
+    check(name, "Zoom's own mirroring starts switched off, and Zoom's switch still works", mirror.join() === "false,true,", mirror.join());
+  }
   await call.evaluate(() => join()); await page.waitForTimeout(1500);
   check(name, "one panel when the call starts, in the page itself", panels().length === 1 && panels()[0].parentFrame() === page.mainFrame());
   const ready = await panels()[0].waitForFunction(() => /\d+ fps/.test(document.getElementById("fps").textContent), null, { timeout: 60000 }).then(() => true, () => false);

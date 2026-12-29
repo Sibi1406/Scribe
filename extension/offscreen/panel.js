@@ -53,8 +53,8 @@
   $("thr").oninput = (e) => { $("thrVal").textContent = e.target.value + "%"; chrome.storage.local.set({ threshold: +e.target.value }); };
 
   $("logBtn").onclick = async () => {
-    const { engineLog = [] } = await chrome.storage.local.get("engineLog");
-    const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), version: chrome.runtime.getManifest().version, log: engineLog, movements: window.scribeMovements ?? [] })], { type: "application/json" });
+    const { engineLog = [], selfView = null } = await chrome.storage.local.get(["engineLog", "selfView"]);
+    const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), version: chrome.runtime.getManifest().version, selfView, log: engineLog, movements: window.scribeMovements ?? [] })], { type: "application/json" });
     Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `scribe_meet_log_${Date.now()}.json` }).click();
   };
 })();

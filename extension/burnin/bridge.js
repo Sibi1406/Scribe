@@ -32,6 +32,8 @@ window.addEventListener("message", (e) => {
   if (e.source === window && e.data?.source === "scribe-page" && e.data.type === "hello") {
     chrome.storage.local.get(DEFAULTS, send);
   }
+  // how your own video is shown on this site (for the saved log)
+  if (e.source === window && e.data?.source === "scribe-page" && e.data.type === "selfView") chrome.storage.local.set({ selfView: e.data.info });
   // what happened to the last spoken sentence (shown in the Scribe panel log)
   if (e.source === window && e.data?.source === "scribe-page" && e.data.type === "voiceReport") {
     chrome.storage.local.set({ voiceReport: { text: String(e.data.text), at: Date.now() } });

@@ -39,8 +39,8 @@ $("scribeOn").addEventListener("change", (e) => {
 });
 $("threshold").addEventListener("input", (e) => { $("thrVal").textContent = e.target.value; chrome.storage.local.set({ threshold: +e.target.value }); });
 $("getLog").addEventListener("click", async () => {
-  const { engineLog = [] } = await chrome.storage.local.get("engineLog");
-  const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), version: chrome.runtime.getManifest().version, log: engineLog }, null, 2)], { type: "application/json" });
+  const { engineLog = [], selfView = null } = await chrome.storage.local.get(["engineLog", "selfView"]);
+  const blob = new Blob([JSON.stringify({ at: new Date().toISOString(), version: chrome.runtime.getManifest().version, selfView, log: engineLog }, null, 2)], { type: "application/json" });
   Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `scribe_meet_log_${Date.now()}.json` }).click();
 });
 $("burnOn").addEventListener("change", (e) => chrome.storage.local.set({ burnOn: e.target.checked }));
