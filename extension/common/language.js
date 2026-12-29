@@ -4,6 +4,8 @@
 // Scores come from the example phrases below (signs in ASL order). A name in {braces} stands for a whole group.
 // Nothing here is learned from users and nothing leaves the laptop.
 
+import { MEETING } from "./my_signs.js";
+
 const GROUPS = {
   family: "mom dad brother grandma grandpa uncle aunt",
   person: "mom dad brother grandma grandpa uncle aunt friend teacher student boy girl man child person police fireman team",
@@ -32,7 +34,7 @@ meeting today | today meeting | meeting tomorrow | tomorrow meeting | meeting no
 new project | our project | project finish | weus start project | start new project | project start next week | project problem | discuss project | weus discuss project | today weus discuss project | today weus discuss new project | project plan | plan project | project good | project ready | minemy project | show your project | important project | team project
 have problem | me have problem | problem what | what problem | no problem | computer problem | internet problem | internet bad | minemy internet bad | minemy computer problem | weus have problem | understand problem
 me plan | our plan | new plan | change plan | plan change | what plan | plan good | next plan | weus need plan | me agree plan
-me want | me want {food} | me want {drink} | me want learn | me want learn sign | me want learn sign language | you want | you want {food} | you want {drink} | you want what | what you want | me want go home | me want go {place} | me want sleep | me want talk | me want see you | me want ask | me want know
+me want | me want {food} | me want {drink} | me want learn | me want learn sign | me want learn sign language | you want | you want {food} | you want {drink} | what you want | what you want | me want go home | me want go {place} | me want sleep | me want talk | me want see you | me want ask | me want know
 me like | me like {food} | me like you | me like {animal} | me like {color} | you like {food} | you like | {family} like {food} | me like sign | me like learn | me like not
 what | what time | what time now | when | when you ready | when start | when finish | where | where you | where {thing} | where {person} | where {animal} | where {place} | who | who hesheit | who that | why | why late | why sad | why not | why you {feeling} | how | how many | how work | which | which {thing}
 me ready | you ready | weus ready | ready yes | ready start | ready now | me not ready | me finish | you finish | finish now | me finish now | weus finish | not finish | finish
@@ -64,6 +66,9 @@ morning | night | time | time now | time finish | all finish | all ready | all g
 clean room | clean table | clean home | go potty | potty | nap now | child nap | wake up | wake now | {person} wake up | toothbrush tooth | tooth clean | hair wet | kiss {family} | hate | hate rain | cute {animal} | cute | pretty | pretty flower | flower pretty | tree green | airplane | ride horse | ride car | gift you | gift {family} | give gift | story | read story | good story | fall down | cut | find {thing} | me find {thing} | me find not | where minemy {thing} | dance | dance happy | jump | hide | noisy | quiet please | please quiet | loud | dry | dirty | shirt dirty | clean shirt | up | down | on | that | that good | same | me same | another | any | better | me better | me better now | can | me can | me can not | can not | will | me will go | me will help | if | because | because me sick | because rain | because busy | for you | for me | not | not good | not now | stay | stay home | please stay | make | make food | make plan | say | say again | please say again | say hello | say yes
 `;
 
+// These also go together. They only count when Scribe looks for words that nobody signed (bestRow), not for the scores.
+const ALSO = `hello {person} | good morning {person} | thankyou {person} | sorry {person} | bye {person} | please {person} | {person} please | meet {person} | {drink} {person} | please {drink} | you {person}`;
+
 const START = "<s>", END = "</s>";
 
 /** Scores "how likely is this word after that word" for the signs a model knows. */
@@ -73,6 +78,9 @@ export class Language {
     this.known = new Set(names); this.words = names.length;
     this.pair = new Map(); this.after = new Map(); this.single = new Map(); this.total = 0;
     const groups = Object.fromEntries(Object.entries(GROUPS).map(([k, v]) => [`{${k}}`, v.split(" ").filter((w) => this.known.has(w))]));
+    this.also = new Set();
+    for (const phrase of ALSO.split("|").map((s) => s.trim().split(/\s+/))) for (let i = 1; i < phrase.length; i++)
+      for (const a of groups[phrase[i - 1]] ?? [phrase[i - 1]]) for (const b of groups[phrase[i]] ?? [phrase[i]]) this.also.add(a + " " + b);
     for (const phrase of PHRASES.split(/[|\n]/).map((s) => s.trim()).filter(Boolean)) {
       const slots = phrase.split(/\s+/).map((w) => groups[w] ?? (this.known.has(w) ? [w] : null));
       if (slots.some((s) => !s?.length)) continue; // has a word this model doesn't know
@@ -82,6 +90,11 @@ export class Language {
         for (const a of slots[i - 1]) for (const b of slots[i]) this._add(a, b, 1 / many ** 0.5); // a group counts a little more than one word
       }
     }
+  }
+  /** Do these two words often stand next to each other? */
+  goes(a, b) {
+    if ((b === "minemy" && TO_SOMEONE.has(a)) || (a === "minemy" && DOING.has(b))) return true; // it becomes ME: "help me", "me understand"
+    return this.pair.has(a + " " + b) || this.also.has(a + " " + b);
   }
   _add(a, b, n) {
     const k = a + " " + b;
@@ -103,7 +116,7 @@ export class Language {
  *  lone = a word without neighbours needs at least this score: nothing else speaks for it.
  *  ended = the sentence is complete, so its last word must also fit at the end ("help me", not "help my").
  *  Returns one word or null (left out) per sign. */
-export function bestRow(language, signs, { weight = 0.5, doubt = 0.2, lone = 0.4, ended = false } = {}) {
+function likelyRow(language, signs, { weight = 0.5, doubt = 0.2, lone = 0.4, ended = false } = {}) {
   const usual = -Math.log(language.words); // a word that is neither likely nor unlikely here
   let paths = [{ prev: null, score: 0, row: [] }];
   for (const { options } of signs) {
@@ -137,6 +150,67 @@ export function bestRow(language, signs, { weight = 0.5, doubt = 0.2, lone = 0.4
   const [word, sure] = [...tries].sort((a, b) => b[1] - a[1])[0] ?? [null, 0], at = signs.findIndex(({ options }) => options[0]?.[0] === word);
   return signs.map((_, i) => (i === at && sure >= lone ? word : null));
 }
+
+// ------------------------------------------------------------------ words nobody signed
+// Hands also move when nobody signs: they rest on the face or the chest, scratch, type, or go back down. The model has no
+// "nothing" answer for that, so it names the sign that looks most alike. These rules sort such words out again.
+const RARE = 0.7;    // a word people hardly use in a call (grass, wolf, blow, ...) needs at least this score
+const RARE_FITS = 0.5; // ... or this one, when it goes with the word next to it
+const LEAST = 0.1;   // no word below this score, however well it goes with the others (words of the Meeting list may be lower)
+const ALONE = 0.75;  // a word that doesn't go with the words next to it needs at least this score
+const FREE = 0.5;     // ... but these words fit nearly anywhere in a sentence, so for them this is enough
+const FREE_WORDS = new Set(`hello bye please thankyou sorry yes no welcome ${GROUPS.family} ${GROUPS.drink} today tomorrow yesterday`.split(" "));
+const FAINT = 0.15;  // a sign whose best guess is below this is no sign at all
+const MIXED = 0.6;   // SHARE and PROJECT use two hands: with one hand in the picture their score counts this much
+const CHEST = new Set(["minemy", "please", "sorry", "share", "project"]);
+const TWO_HANDS = new Set(["share", "project"]);
+/** Is this a word people hardly use in a call? */
+const rare = (language, w) => (language.single.get(w) ?? 0) < 2.5 && !MEETING.includes(w);
+
+/** One hand that stays on the chest is one sign, also when the model calls it "please", then "my", then "share".
+ *  signs may have: place = [x, y] of the hand (in shoulder widths), hands = 1 or 2, t = when it ended (ms). */
+export function oneSignOnTheChest(signs) {
+  const out = [];
+  for (const sign of signs) {
+    let s = sign;
+    if (s.hands === 1) s = { ...s, options: s.options.map(([w, v]) => [w, TWO_HANDS.has(w) ? v * MIXED : v]).sort((a, b) => b[1] - a[1]) };
+    const last = out.at(-1), top = s.options[0]?.[0];
+    const same = last && s.hands === 1 && last.hands === 1 && s.t - last.t < 2500 && s.place && last.place && Math.hypot(s.place[0] - last.place[0], s.place[1] - last.place[1]) < 0.35
+      && CHEST.has(top) && CHEST.has(last.options[0]?.[0]);
+    if (!same) { out.push(s); continue; }
+    const all = new Map(last.options);
+    for (const [w, v] of s.options) all.set(w, Math.max(v, all.get(w) ?? 0));
+    // PLEASE is a circle on the chest: when the hand stops, it looks like MY
+    if (all.get("please") >= 0.3 && all.get("minemy")) all.set("please", Math.max(all.get("please"), all.get("minemy") + 0.01));
+    out[out.length - 1] = { ...last, place: s.place, t: s.t, options: [...all].sort((a, b) => b[1] - a[1]) };
+  }
+  return out;
+}
+
+/** The most likely row of words, without the ones that nobody signed. Same settings and answer as likelyRow(). */
+export function bestRow(language, signs, settings = {}) {
+  let left = oneSignOnTheChest(signs).map((s) => (s.options[0]?.[1] >= FAINT ? s : { ...s, options: [] }));
+  const none = left.map(() => null);
+  for (let again = 0; again < 40; again++) {
+    const row = likelyRow(language, left, settings), at = row.map((w, i) => (w ? i : -1)).filter((i) => i >= 0);
+    if (!at.length) return none;
+    const goes = (a, b) => a !== undefined && b !== undefined && language.goes(row[a], row[b]);
+    let worst = -1, low = Infinity;
+    at.forEach((i, k) => {
+      const score = left[i].options.find(([w]) => w === row[i])[1], fits = goes(at[k - 1], i) || goes(i, at[k + 1]);
+      const need = fits ? (rare(language, row[i]) ? RARE_FITS : MEETING.includes(row[i]) ? 0 : LEAST) : Math.max(at.length < 2 ? 0 : FREE_WORDS.has(row[i]) ? FREE : ALONE, rare(language, row[i]) ? RARE : 0);
+      if (score < need && score < low) { low = score; worst = i; }
+    });
+    if (worst < 0) return row;
+    // that guess is out; the sign may still be one of its other guesses
+    left = left.map((s, i) => (i === worst ? { ...s, options: s.options.filter(([w]) => w !== row[worst]) } : s));
+  }
+  return none;
+}
+
+// Words that say nothing on their own. A resting hand often looks like one of them, so they don't become a sentence alone.
+const NOT_ALONE = new Set("minemy your our me you hesheit weus know want need have share give make like is and if because for can will haveto on there that every any same project".split(" "));
+export const saysSomething = (words) => words.some((w) => !NOT_ALONE.has(w));
 
 // MY (flat hand on the chest) and ME (a finger pointing at the chest) are easy to mix up, for people and for the model.
 const DOING = new Set("understand know need want like agree disagree think can learn go see hear listen ask have haveto ready busy happy sad sick hungry thirsty".split(" "));

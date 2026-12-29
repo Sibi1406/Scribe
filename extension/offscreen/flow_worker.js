@@ -21,7 +21,7 @@ async function load() {
 
 /** 178 numbers (x, y of 89 points) back to a list of points */
 const unpack = (a) => Array.from({ length: a.length / 2 }, (_, i) => [a[2 * i], a[2 * i + 1]]);
-const plain = (w) => w && { word: w.word, sure: w.sure, top3: w.top3, options: w.options, from: w.from, to: w.to };
+const plain = (w) => w && { word: w.word, sure: w.sure, top3: w.top3, options: w.options, from: w.from, to: w.to, hands: w.hands, place: w.place };
 
 const breathe = () => new Promise((ok) => setTimeout(ok));
 

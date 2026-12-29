@@ -41,6 +41,15 @@ r = await sign([[["hello", 0.9]]]);
 check("1 word: a longer wait for the next sign", r.sentence && r.after > 2300 && r.after < 3100, `${r.after} ms: ${r.sentence}`);
 r = await sign([[["giraffe", 0.8], ["yes", 0.02]], [["airplane", 0.9]]]);
 check("clear signs stay, also when they don't usually go together", r.words === "giraffe airplane", r.words);
+// words that nobody signed (from Sibi's logs of 29 Dec 2026)
+r = await sign([[["know", 0.69]], [["hello", 0.71]], [["dad", 0.6]]]);
+check("KNOW from the hand on its way to HELLO is left out", r.words === "hello dad", r.words);
+r = await sign([[["your", 0.67]], [["name", 0.82]], [["what", 0.74]], [["want", 0.71]]]);
+check("WANT from the hands going down is left out", r.words === "your name what", r.words);
+r = await sign([[["wolf", 0.43]]]);
+check("an unsure rare word is no word", !r.words && !r.sentence, r.words);
+r = await sign([[["know", 0.73]]]);
+check("KNOW alone (a hand resting on the head) is no sentence", !r.sentence, r.words);
 r = await sign([[["owl", 0.2], ["clown", 0.03]]]);
 check("an unsure sign that stands alone gives no word and no sentence", !r.words && !r.sentence, r.words);
 

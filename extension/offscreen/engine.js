@@ -7,7 +7,7 @@ import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bun
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
 import { raised89, StillTracker, classify89, oneHandTwice, fillGap, GAP_MS } from "../common/recognizer.js";
-import { Language, bestRow, meOrMy } from "../common/language.js";
+import { Language, bestRow, meOrMy, saysSomething } from "../common/language.js";
 import { makeSentence, aiStatus, aiStart, glossToWords, wordText } from "../common/sentence.js";
 import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
@@ -134,6 +134,7 @@ function ui() {
     : /^voice/.test(st.error) ? st.error.replace(/^voice: /, "") : st.error === "camera frames stopped" ? "The camera stopped sending pictures"
     : st.state === "starting" ? "Loading the sign model…"
     : performance.now() - unsureAt < 3000 && st.state !== "signing" ? unsureWord ? `Did you sign "${unsureWord}"? If yes, sign it again` : "Not sure about that sign. Try it again, a bit slower"
+    : rest && seen && seen.raised > 50 ? "Hands resting? Lower them once, then sign"
     : seen && seen.body < 30 ? "Move back so your face and shoulders are in view"
     : seen && seen.hand > 30 && seen.raised < 10 ? "Raise your hands above the green line"
     : "";
@@ -163,6 +164,7 @@ $("pauseBtn").onclick = () => {
   paused = !paused;
   $("pauseBtn").textContent = paused ? "Resume" : "Pause";
   $("pauseBtn").classList.toggle("paused", paused);
+  rest = true;
   if (paused) { dropMovements(); clearTimeout(sentenceTimer); sentenceTimer = null; setCaption(""); }
   else if (st.words.length && !st.sentence) sentenceSoon(); // finish the words from before the pause
   ui();
@@ -192,6 +194,19 @@ function onFrame(res, now, src) {
   processFrame(f, now, { hand, raised, body: !!res.poseLandmarks?.length });
 }
 
+// Hands that rest on the face or the chest don't sign. So Scribe starts to read when it has seen your hands down once (after
+// opening the call, or Resume), and stops when raised hands don't move for REST_MS, until they were down again.
+const REST_MS = 3000, DOWN_MS = 300, restCheck = new StillTracker(600);
+let rest = true, downSince = null, quietSince = null;
+function resting(f, raised, now) {
+  const quiet = restCheck.push(f, now);
+  downSince = raised ? null : downSince ?? now;
+  quietSince = raised && quiet ? quietSince ?? now : null;
+  if (rest) { if (downSince !== null && now - downSince >= DOWN_MS) rest = false; }
+  else if (!seg.signing && quietSince !== null && now - quietSince >= REST_MS) { rest = true; log("the hands are resting"); }
+  return rest;
+}
+
 function processFrame(f, now, { hand, raised, body }) {
   handLog.push([hand, raised, body]);
   if (handLog.length > 20) handLog.shift();
@@ -199,6 +214,7 @@ function processFrame(f, now, { hand, raised, body }) {
   st.seen = { hand: pct(0), raised: pct(1), body: pct(2) };
   seg.o.MIN_HAND_FRAMES = single.o.MIN_HAND_FRAMES = Math.max(2, Math.round(0.25 * (fpsTimes.length || 8))); // ~0.25 s of hands at any speed
   pictureTimes.push(now); if (pictureTimes.length > 8) pictureTimes.shift();
+  if (resting(f, raised, now)) { if (seg.signing) { seg.reset(); single.reset(); still.hist = []; st.state = "waiting"; } return; }
   const was = st.state;
   if (!seg.signing) { // the next movement: read it as flowing signing, or cut out one sign
     flowing = S.flowing && flow.ready;
@@ -265,7 +281,7 @@ function followMovement(f, raised, now, wasSigning, isStill) {
 function heard(w) {
   if (paused) return;
   const top3 = w.top3.map(([i, v]) => [i, v]);
-  gotSign({ word: labels[w.word], conf: w.sure, top3, options: w.options, frames: w.frames, reason: "flowing", part: "window", startT: w.startT, endT: w.endT, lastMoveT: w.endT });
+  gotSign({ word: labels[w.word], conf: w.sure, top3, options: w.options, hands: w.hands, place: w.place, frames: w.frames, reason: "flowing", part: "window", startT: w.startT, endT: w.endT, lastMoveT: w.endT });
 }
 
 // ------------------------------------------------------------------ model
@@ -303,7 +319,7 @@ async function classify(segment) {
 }
 
 /** One sign was recognised (from a cut-out sign or from flowing signing). conf = the model's score. */
-function gotSign({ word, conf, top3: best3, options, base, others, frames, handFrames, reason, part, startT, endT, lastMoveT }) {
+function gotSign({ word, conf, top3: best3, options, base, others, frames, handFrames, reason, part, startT, endT, lastMoveT, hands, place }) {
   const used = options.length > 0 && conf >= limits().lone; // sure enough to be a word without any help from its neighbours
   showThinking(best3, used);
   log(`sign: ${word} ${(conf * 100).toFixed(0)}% (${frames} frames, ${reason})`);
@@ -317,10 +333,10 @@ function gotSign({ word, conf, top3: best3, options, base, others, frames, handF
   tester.onGuess({ word, conf, used, top3, base, others, reason, frames, part, signMs: Math.round(endT - startT),
     delayMs: Math.round(doneT - (lastMoveT ?? endT)), modelMs: st.modelMs, startT, doneT });
   if (tester.blocksWords) { st.lastWord = `${word} (${(conf * 100).toFixed(0)}%)`; publish(true); return; } // sign / idle test: no captions
-  if (st.sentence) newSentence(); // the last sentence is done: a new one starts
+  if (st.sentence || leftAlone) newSentence(); // the last sentence is done: a new one starts
   if (!st.words.length && doneT - lastSignT > 6000) signs = []; // old unsure signs don't belong to this try
   lastSignT = doneT;
-  signs.push({ options: options.map(([i, v]) => [labels[i], v]) }); soon = [];
+  signs.push({ options: options.map(([i, v]) => [labels[i], v]), hands, place, t: endT ?? doneT }); soon = [];
   const before = st.words.join(" ");
   readRow();
   if (st.words.join(" ") === before) { // nothing new: an unsure sign, or the same word again
@@ -341,7 +357,7 @@ function gotSign({ word, conf, top3: best3, options, base, others, frames, handF
 }
 
 // ------------------------------------------------------------------ words of the current sentence
-let lastSignT = -1e9;
+let lastSignT = -1e9, leftAlone = false; // leftAlone = the pause is over, but the words say nothing on their own
 let signs = []; // every sign of this sentence with its best guesses: [{options: [[word, score], ...]}, ...]
 /** How sure a word must be. lone = a sign on its own, doubt = a sign between other words. The "sure" slider (normally 50%) moves both.
  *  On a real signer's log, going lower than this mostly added wrong words. */
@@ -355,7 +371,7 @@ function rowOf(ended) {
 function newSentence() {
   clearTimeout(sentenceTimer); sentenceTimer = null;
   prepared?.stop.abort(); prepared = null;
-  signs = []; st.words = []; st.sentence = ""; wordsVersion++; // wordsVersion: drop a sentence still being made
+  leftAlone = false; signs = []; st.words = []; st.sentence = ""; wordsVersion++; // wordsVersion: drop a sentence still being made
 }
 /** The sentence comes after a short pause. A long run of words is turned into a sentence straight away. */
 function sentenceSoon() {
@@ -369,7 +385,7 @@ function sentenceSoon() {
  *  If another word comes, this sentence is thrown away. */
 let prepared = null; // {key: the words, answer: promise, stop: AbortController}
 function prepareSentence() {
-  if (paused || st.sentence || !st.words.length || seg.signing || reading || S.sentenceMode !== "ai") return;
+  if (paused || st.sentence || !saysSomething(st.words) || seg.signing || reading || S.sentenceMode !== "ai") return;
   askSentence(signs.length ? rowOf(true) : st.words);
 }
 function askSentence(words) {
@@ -394,6 +410,7 @@ async function finishSentence(handsUp = false) {
   if (!st.words.length) return;
   if (st.words.join(" ") !== before) wordsVersion++;
   const version = wordsVersion, words = [...st.words];
+  if (!saysSomething(words)) { leftAlone = true; return; } // "my" or "know" alone is no sentence: it stays in the panel until the next sign
   if (makingFor === version) return; // already being made for exactly these words
   makingFor = version;
   const { text, by, ms, ai } = await askSentence(words);

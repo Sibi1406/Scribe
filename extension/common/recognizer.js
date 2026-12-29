@@ -46,6 +46,31 @@ export function oneHandTwice(f, ratio = 4 / 3) {
   return f.map((p, i) => (i >= drop && i < drop + 21 ? [NaN, NaN] : p));
 }
 
+/** What the hands do in these pictures: hands = how many are seen (2 = both in at least 30% of the pictures), place = where they are on average (from the middle of the
+ *  shoulders), moved = how far a hand or a finger moves. Both in shoulder widths. */
+export function handsOf(frames) {
+  const wide = frames.filter((f) => ok(f[P_LSH]) && ok(f[P_RSH])).map((f) => Math.abs(f[P_LSH][0] - f[P_RSH][0]));
+  const sw = wide.length ? wide.reduce((a, b) => a + b, 0) / wide.length || 0.2 : 0.2;
+  let moved = 0, two = 0, x = 0, y = 0, n = 0;
+  for (const at of [LH_WRIST, RH_WRIST]) {
+    const seen = frames.filter((f) => ok(f[at]));
+    if (seen.length < 2) continue;
+    for (let j = 0; j < 21; j++) {
+      const xs = seen.map((f) => f[at + j][0]), ys = seen.map((f) => f[at + j][1]);
+      moved = Math.max(moved, (Math.max(...xs) - Math.min(...xs)) / sw, (0.75 * (Math.max(...ys) - Math.min(...ys))) / sw); // pictures are 4:3
+    }
+  }
+  for (const f of frames) {
+    const hands = [f[LH_WRIST], f[RH_WRIST]].filter(ok);
+    if (hands.length === 2) two++;
+    if (!hands.length || !ok(f[P_LSH]) || !ok(f[P_RSH])) continue;
+    x += (hands.reduce((a, h) => a + h[0], 0) / hands.length - (f[P_LSH][0] + f[P_RSH][0]) / 2) / sw;
+    y += (hands.reduce((a, h) => a + h[1], 0) / hands.length - (f[P_LSH][1] + f[P_RSH][1]) / 2) / sw;
+    n++;
+  }
+  return { moved, hands: two >= 0.3 * frames.length ? 2 : 1, place: n ? [x / n, y / n] : null };
+}
+
 /** Are the hands holding still? Wrist spread over the last windowMs, in shoulder widths. */
 export class StillTracker {
   constructor(windowMs = 450, limit = 0.12) { this.windowMs = windowMs; this.limit = limit; this.hist = []; }

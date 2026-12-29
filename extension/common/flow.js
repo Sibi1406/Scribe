@@ -6,11 +6,12 @@
 
 import { dominantFlip, features89, N_FEATURES } from "./preprocess.js";
 import { windowSure } from "./my_signs.js";
-import { fillGap, GAP_MS } from "./recognizer.js";
+import { fillGap, handsOf, GAP_MS } from "./recognizer.js";
 
 export const SECONDS = [0.4, 0.6, 0.8, 1.1, 1.4, 2.0];
 
 const CLEAR = 0.5; // a sign with this score is clear: it needs no help from the everyday words
+const HOLD = 0.06; // a hand that moves less than this (in shoulder widths) is only being held up
 const PER_SECOND = 10; // window lengths are counted in tenths of a second, so the settings mean the same at every camera speed
 
 export class WordPicker {
@@ -66,7 +67,7 @@ export class FlowReader {
   constructor(predict, { pictures = 32, seconds = SECONDS } = {}) { Object.assign(this, { predict, pictures, seconds }); this.start(); }
 
   start({ least, cost, only = null, everyday = [] } = {}) {
-    this.frames = []; this.up = []; this.t = []; this.lastUp = -1; this.guess = null; this.only = only; this.everyday = new Set(everyday); // everyday = numbers of the words people use in a call: they get a bonus when no sign is clear
+    this.frames = []; this.up = []; this.t = []; this.lastUp = -1; this.guess = null; this.heard = 0; this.only = only; this.everyday = new Set(everyday); // everyday = numbers of the words people use in a call: they get a bonus when no sign is clear
     this.picker = new WordPicker({ least, cost });
   }
 
@@ -94,20 +95,29 @@ export class FlowReader {
     if (up) this.lastUp = n - 1;
     const cut = skip || n - 1 - this.lastUp > 1 ? [] // too busy, or the hands are down
       : this._windows().filter(({ from }) => this.up.slice(from).filter(Boolean).length >= Math.max(2, 0.5 * (n - from)));
-    if (!cut.length) return this.picker.push([], t);
+    if (!cut.length) return this._checked(this.picker.push([], t));
     const step = this.pictures * N_FEATURES, x = new Float32Array(cut.length * step);
     cut.forEach((w, k) => x.set(features89(dominantFlip(this.frames.slice(w.from)), this.pictures), k * step));
     const all = await this.predict(x, cut.length), count = all.length / cut.length;
     const windows = cut.map((w, k) => ({ ...w, ...this._best(all.subarray(k * count, (k + 1) * count)) }));
     for (const w of windows) if (!this.guess || w.sure > this.guess.sure) this.guess = { ...w, to: n };
-    return this.picker.push(windows, t);
+    return this._checked(this.picker.push(windows, t));
+  }
+
+  /** Adds where the hands were (see handsOf) and leaves out the words of a hand that is only held up after a sign. */
+  _checked(words) {
+    return words.map((w) => ({ ...w, ...handsOf(this.frames.slice(w.from, w.to)) })).filter((w) => {
+      const before = this.up[w.from - 1], after = this.heard > 0; // was the hand already there, and had it already said something?
+      this.heard++;
+      return !(before && after && w.moved < HOLD);
+    });
   }
 
   /** The words that lead at this moment. They can still change, until push() gives them back as sure. */
   soon() { return this.picker._row(); }
 
   /** The movement is over: the last words, and the surest window of all (also when it was not sure enough to be a word). */
-  finish() { return { words: this.picker.finish(), guess: this.guess }; }
+  finish() { return { words: this._checked(this.picker.finish()), guess: this.guess }; }
 
   /** options = the 12 best signs, for the neighbour check (see bestRow() in language.js) */
   _best(p) {
