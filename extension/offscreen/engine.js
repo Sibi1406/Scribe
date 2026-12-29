@@ -13,6 +13,7 @@ import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
 import { FlowClient } from "./flow_client.js";
 import { openCamera } from "./camera_source.js";
+import { helpersFor, startPool, runPool } from "./mp_pool.js";
 
 // The engine runs in a small extension frame inside the Meet tab (week 6.1), so it can use chrome.storage.
 const store = {
@@ -32,7 +33,7 @@ const S = {               // settings (from the popup, chrome.storage)
 };
 const st = { state: "starting", fps: 0, mpMs: 0, modelMs: 0, words: [], sentence: "", sentenceBy: "", lastWord: "", error: "" };
 const log = (...a) => console.log("[Scribe engine]", ...a);
-let landmarker, model, labels, language, seg, camera, running = true;
+let landmarker, pool = null, model, labels, language, seg, camera, running = true;
 let lastWordT = 0, sentenceTimer = null, paused = false;
 const fpsTimes = [], mpTimes = [];
 
@@ -77,12 +78,18 @@ async function start() {
   await mySigns.init(names);
   try { log(await flow.load(labels) ? "flowing signing ready" : "no flowing model: one sign at a time"); } catch (e) { log("flowing signing is off:", e?.message); }
 
-  const fileset = await FilesetResolver.forVisionTasks(chrome.runtime.getURL("lib/mediapipe/wasm"));
-  const make = (delegate) => HolisticLandmarker.createFromOptions(fileset, {
-    baseOptions: { modelAssetPath: chrome.runtime.getURL("lib/mediapipe/holistic_landmarker.task"), delegate },
-    runningMode: "VIDEO",
-  });
-  try { landmarker = await make(S.delegate); } catch (e) { log("GPU failed, using CPU", e?.message); landmarker = await make("CPU"); }
+  // v0.9.13: MediaPipe runs in 2-3 helper threads on alternate pictures (about twice the pictures a second).
+  // If the helpers can't start, MediaPipe runs here as before.
+  try { pool = await startPool(helpersFor(), S.delegate); log(`MediaPipe in ${pool.length} helpers`); }
+  catch (e) {
+    log("MediaPipe helpers failed, running it here:", e?.message); pool = null;
+    const fileset = await FilesetResolver.forVisionTasks(chrome.runtime.getURL("lib/mediapipe/wasm"));
+    const make = (delegate) => HolisticLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: chrome.runtime.getURL("lib/mediapipe/holistic_landmarker.task"), delegate },
+      runningMode: "VIDEO",
+    });
+    try { landmarker = await make(S.delegate); } catch (e) { log("GPU failed, using CPU", e?.message); landmarker = await make("CPU"); }
+  }
 
   const [cw, ch] = S.camera.split("x").map(Number);
   camera = await openCamera(cw, ch);
@@ -100,6 +107,19 @@ async function start() {
 // Always the newest picture: the ones that came while MediaPipe was busy are dropped (camera_source.js).
 async function frameLoop() {
   const canvas = new OffscreenCanvas(2, 2), ctx = canvas.getContext("2d");
+  if (pool) return runPool(pool, {
+    next: () => camera.next(),
+    running: () => running,
+    onError: (m) => { st.error = m; log(m); },
+    onResult: (res, now, pic, ms) => {
+      if (canvas.width !== pic.width || canvas.height !== pic.height) { canvas.width = pic.width; canvas.height = pic.height; }
+      ctx.drawImage(pic, 0, 0);
+      mpTimes.push(ms); if (mpTimes.length > 60) mpTimes.shift();
+      fpsTimes.push(now); while (now - fpsTimes[0] > 1000) fpsTimes.shift();
+      onFrame(res, now, canvas);
+      publish();
+    },
+  });
   while (running) {
     const frame = await camera.next();
     if (!frame) break;

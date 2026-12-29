@@ -4,7 +4,10 @@
 importScripts("../lib/tfjs/tf.es2017.min.js", "../lib/tfjs/tf-backend-wasm.es2017.min.js");
 const base = new URL("..", self.location.href).href;
 const MAX_BEHIND = 3; // more pictures waiting than this: some are kept but not scored, so words don't come later and later
-let reader, info, queue = Promise.resolve(), waiting = 0, skipped = 0;
+let reader, info, queue = Promise.resolve(), waiting = 0, skipped = 0, scoredT = -1e9;
+// v0.9.13: with MediaPipe helpers the camera gives ~2x the pictures. Windows are cut by time, so scoring every picture
+// only doubles the work: score at most every MIN_GAP_MS (all pictures are still kept).
+const MIN_GAP_MS = 70;
 
 async function load() {
   const [flow, rec, prep] = await Promise.all([import(base + "common/flow.js"), import(base + "common/recognizer.js"), import(base + "common/preprocess.js")]);
@@ -28,11 +31,12 @@ const breathe = () => new Promise((ok) => setTimeout(ok));
 async function handle(m) {
   if (m.type === "load") return load();
   if (!reader) return;
-  if (m.type === "start") { reader.start(m.settings); skipped = 0; }
+  if (m.type === "start") { reader.start(m.settings); skipped = 0; scoredT = -1e9; }
   if (m.type === "frame") {
     await breathe(); // let the pictures that came meanwhile in, so `waiting` is right
-    const skip = --waiting >= MAX_BEHIND;
-    if (skip) skipped++;
+    const behind = --waiting >= MAX_BEHIND, skip = behind || m.t - scoredT < MIN_GAP_MS;
+    if (behind) skipped++;
+    if (!skip) scoredT = m.t;
     for (const w of await reader.push(unpack(m.points), m.up, m.t, skip)) postMessage({ type: "word", id: m.id, word: plain(w) });
     if (!skip) postMessage({ type: "soon", id: m.id, words: reader.soon().map(plain) });
   }
