@@ -8,6 +8,9 @@
 (() => {
   if (window.__scribeHooked) return;
   window.__scribeHooked = true;
+  // Teams cancels "timer number 1" of the page by mistake (clearTimeout(1)), and that was Scribe's own timer: your video was
+  // never turned the right way round there. So Scribe leaves the first 100 timer numbers unused.
+  for (let id = 0; id < 100;) { id = setTimeout(() => {}, 0); clearTimeout(id); }
 
   const state = { burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", ready: false };
   const mixes = new Set(); // one entry per microphone track Meet opened through Scribe

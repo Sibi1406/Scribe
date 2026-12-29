@@ -18,7 +18,7 @@ const SITES = {
 };
 const CALL = `<!doctype html><body style="margin:0;background:#202124"><video id=self autoplay muted playsinline style="width:640px;transform:scaleX(-1)"></video><script>
 let stream, copy;
-window.join = async () => { stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: 1280, height: 720 } }); self_.srcObject = new MediaStream(stream.getVideoTracks()); };
+window.join = async () => { for (let i = 1; i < 20; i++) clearTimeout(i); /* Teams really does this, by mistake */ stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: 1280, height: 720 } }); self_.srcObject = new MediaStream(stream.getVideoTracks()); };
 const self_ = document.getElementById("self");
 // many sites keep a copy and stop the first track
 window.keepCopyOnly = () => { copy = stream.getTracks().map((t) => t.clone()); stream.getTracks().forEach((t) => t.stop()); self_.srcObject = new MediaStream(copy.filter((t) => t.kind === "video")); };

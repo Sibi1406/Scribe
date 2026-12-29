@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Scribe: sign language captions for video calls",
-  "version": "0.9.10",
+  "version": "0.9.11",
   "description": "Sign in ASL on your webcam. Scribe puts an English sentence on your video in Meet, Teams and Zoom. Runs on your laptop.",
   "icons": {
     "16": "icons/icon16.png",

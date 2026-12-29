@@ -3,6 +3,7 @@
 // file only passes messages between page_hook.js and the top frame.
 // It reads the popup settings from chrome.storage and passes them to page_hook.js,
 // which runs inside the page itself and cannot read chrome.storage.
+for (let id = 0; id < 100;) { id = setTimeout(() => {}, 0); clearTimeout(id); } // keep clear of timers that Teams cancels by mistake (see page_hook.js)
 const DEFAULTS = { burnOn: false, caption: "", voiceOn: false, voiceMode: "mix", voiceHear: false };
 
 function send(settings) {
