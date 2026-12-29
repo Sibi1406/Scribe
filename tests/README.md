@@ -40,3 +40,4 @@ The word list gives the gain. Teaching Scribe one example per sign added nothing
 (its code and the two scoring scripts are in the git history, commit fb55c72). The cutter settings, the score mix
 and the calibration were tuned on these same clips, so all numbers in this file are optimistic for new people.
 - `flowing_test.mjs <extension folder with model_flow/> <streams.json> [sentences]`: words signed one after another, in a pretend Meet call. The hand points are made from ASL Citizen videos, which may not be shared, so they are not in this repository.
+- `selfview_framing_test.mjs [extension folder] [screenshot folder] [camera.mjpeg]`: Meet's "Framing" zooms the picture after the caption is written on it. Checks that you see one readable caption and that the others' caption is not cut off, for five zooms and a "Reframe" during a caption.
