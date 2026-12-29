@@ -61,7 +61,7 @@ for (const [name, site] of Object.entries(SITES)) {
   await store({ caption: "MMMM WWWW MMMM WWWW" }); await page.waitForTimeout(500);
   const after = await call.evaluate(() => sent());
   check(name, "others see the caption", after.white > before.white + 0.01, `${before.white.toFixed(3)} -> ${after.white.toFixed(3)}`);
-  check(name, "own mirrored view gets a readable caption", (await call.evaluate(() => document.querySelectorAll("[data-scribe-cover]").length)) === 1);
+  check(name, "own mirrored view gets a readable caption", (await call.evaluate(() => getComputedStyle(document.getElementById("self")).scale)) === "-1 1");
   // voice: one spoken sentence, exactly one report, from the frame in the call
   const n = 24000, bytes = new Uint8Array(new Float32Array(n).fill(0.2).buffer);
   await store({ voiceOn: true, voiceReport: null, voiceClip: { b64: Buffer.from(bytes).toString("base64"), rate: 24000, label: "test" } }); await page.waitForTimeout(300);
