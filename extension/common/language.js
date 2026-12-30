@@ -211,6 +211,11 @@ export function bestRow(language, signs, settings = {}) {
 // Words that say nothing on their own. A resting hand often looks like one of them, so they don't become a sentence alone.
 const NOT_ALONE = new Set("minemy your our me you hesheit weus know want need have share give make like is and if because for can will haveto on there that every any same project".split(" "));
 export const saysSomething = (words) => words.some((w) => !NOT_ALONE.has(w));
+// v0.9.14: one word alone becomes a caption only if people really say it alone in a call. Sibi's 0.9.13 log: wolf, grass,
+// penny, fireman, bed, idea came alone from hands moving between signs (all not signed). Other lone words stay in the panel.
+const ALONE_OK = new Set(("hello bye yes no thankyou please sorry welcome congratulations wait stop later now tomorrow today yesterday " +
+  "maybe fine good bad ready busy agree disagree understand help what why where who how when which again more finish quiet shhh").split(" "));
+export const standsAlone = (words) => words.length !== 1 || ALONE_OK.has(words[0]);
 
 // MY (flat hand on the chest) and ME (a finger pointing at the chest) are easy to mix up, for people and for the model.
 const DOING = new Set("understand know need want like agree disagree think can learn go see hear listen ask have haveto ready busy happy sad sick hungry thirsty".split(" "));

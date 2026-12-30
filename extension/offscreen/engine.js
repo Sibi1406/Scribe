@@ -7,7 +7,7 @@ import { FilesetResolver, HolisticLandmarker } from "../lib/mediapipe/vision_bun
 import { resultToFrame, select, dominantFlip, features89, SEQ_LEN, N_FEATURES } from "../common/preprocess.js";
 import { Segmenter } from "../common/segmenter.js";
 import { raised89, StillTracker, classify89, oneHandTwice, fillGap, GAP_MS } from "../common/recognizer.js";
-import { Language, bestRow, meOrMy, saysSomething } from "../common/language.js";
+import { Language, bestRow, meOrMy, saysSomething, standsAlone } from "../common/language.js";
 import { makeSentence, aiStatus, aiStart, glossToWords, wordText } from "../common/sentence.js";
 import { Tester } from "./test_mode.js";
 import { MySigns } from "./my_signs_ui.js";
@@ -430,7 +430,7 @@ async function finishSentence(handsUp = false) {
   if (!st.words.length) return;
   if (st.words.join(" ") !== before) wordsVersion++;
   const version = wordsVersion, words = [...st.words];
-  if (!saysSomething(words)) { leftAlone = true; return; } // "my" or "know" alone is no sentence: it stays in the panel until the next sign
+  if (!saysSomething(words) || !standsAlone(words)) { leftAlone = true; return; } // "my" or "know" alone is no sentence: it stays in the panel until the next sign
   if (makingFor === version) return; // already being made for exactly these words
   makingFor = version;
   const { text, by, ms, ai } = await askSentence(words);
